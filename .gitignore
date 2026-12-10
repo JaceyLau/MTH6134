@@ -1,0 +1,8 @@
+# Publish only the web application. All course documents, drafts,
+# previous HTML versions and reference files stay local.
+*
+!.gitignore
+!README.md
+!index.html
+!vendor/
+!vendor/tailwind.js

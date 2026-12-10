@@ -1,0 +1,4166 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>小小超級市場 Little Supermarket — 10以內數量點數與數卡配對</title>
+  <!-- Load Tailwind CSS -->
+  <script src="vendor/tailwind.js"></script>
+  <!-- Load Google Font: Noto Sans TC & Inter for high legibility -->
+  <style>
+    /* Hong Kong Supermarket Theme: Classic Red, Promo Yellow & Crisp Shelf White */
+    :root {
+      --bg-canvas: #FFFBEB;
+      --ink-primary: #0F172A;
+      --hk-supermarket-red: #DC2626;
+      --hk-supermarket-yellow: #FACC15;
+      --hk-fresh-green: #16A34A;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', 'PingFang HK', 'Microsoft JhengHei', 'Inter', sans-serif;
+      background-color: #FFFBEB;
+      background-image: radial-gradient(#FDE68A 1.5px, transparent 1.5px);
+      background-size: 24px 24px;
+      color: var(--ink-primary);
+      user-select: none;
+      -webkit-user-select: none;
+      overflow-x: hidden;
+    }
+
+    .border-3 {
+      border-width: 3px;
+    }
+
+    header button {
+      min-height: 44px;
+    }
+
+    /* High-contrast tactile 3D button effect */
+    .btn-tactile {
+      border: 4px solid #0F172A;
+      box-shadow: 0 6px 0 #0F172A;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-tactile:active:not(:disabled) {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #0F172A;
+    }
+    .btn-tactile:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Draggable items touch-action lock */
+    .draggable-item {
+      touch-action: none;
+      cursor: grab;
+      transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .draggable-item:active {
+      cursor: grabbing;
+      transform: scale(1.08);
+    }
+
+    /* Floating drag proxy */
+    .drag-proxy {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%) scale(1.16);
+      filter: drop-shadow(0 12px 16px rgba(15, 23, 42, 0.35));
+    }
+
+    /* Colorful fading & shrinking drag trail dot */
+    .drag-trail-dot {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9990;
+      border-radius: 9999px;
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 0.88;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease-out;
+    }
+
+    /* Heart loss pop & tilt animation */
+    @keyframes heartLosePop {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.4) rotate(-14deg); }
+      70% { transform: scale(0.75) rotate(12deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    .animate-heart-lose {
+      animation: heartLosePop 0.45s ease-in-out;
+    }
+
+    /* Gentle shake animation for error feedback */
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-10px) rotate(-2deg); }
+      40% { transform: translateX(10px) rotate(2deg); }
+      60% { transform: translateX(-8px) rotate(-1deg); }
+      80% { transform: translateX(8px) rotate(1deg); }
+    }
+    .animate-gentle-shake {
+      animation: gentleShake 0.45s ease-in-out;
+    }
+
+    /* Pop-in animation for items */
+    @keyframes popIn {
+      0% { transform: scale(0.3); opacity: 0; }
+      70% { transform: scale(1.15); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop-in {
+      animation: popIn 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Supermarket shelf ledge look */
+    .supermarket-shelf {
+      background: linear-gradient(180deg, #FFFFFF 0%, #FEF9C3 100%);
+      border: 4px solid #0F172A;
+      box-shadow: inset 0 -10px 0 #FACC15;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Full-Screen Confetti Canvas (for celebratory feedback) -->
+  <canvas id="confetti-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-50"></canvas>
+
+  <!-- ==================== TOP HONG KONG SUPERMARKET HEADER ==================== -->
+  <header class="bg-red-600 text-white border-b-4 border-slate-950 px-3 py-3 sm:px-6 shadow-lg sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Title (Click to return Home) -->
+      <button onclick="goHome()" class="flex items-center gap-3 text-left group focus:outline-none">
+        <div class="w-12 h-12 rounded-2xl bg-yellow-400 border-3 border-slate-950 flex items-center justify-center text-2xl shadow group-hover:scale-105 transition-transform">
+          🛒
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-2xl font-black tracking-wide text-yellow-300 drop-shadow" data-zh="小小超級市場" data-en="Little Supermarket">小小超級市場</h1>
+          <p class="text-xs sm:text-sm text-white font-bold" data-zh="10以內數量點數與數卡配對" data-en="Counting &amp; Matching up to 10">10以內數量點數與數卡配對</p>
+        </div>
+      </button>
+
+      <!-- Unified Single Voice Button, Language Toggle, Differentiation Toggle & Teacher Log -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Unified Single Voice Control Button (Auto-play ON by default: Replay / Mute / Play) -->
+        <button id="btn-unified-voice" onclick="handleUnifiedVoiceClick()" class="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-black text-xs sm:text-sm border-3 border-slate-950 hover:bg-yellow-300 flex items-center gap-2 shadow">
+          <span id="unified-voice-icon" class="text-base">🔊</span>
+          <span id="unified-voice-label">播放中（點按重聽）</span>
+        </button>
+
+        <button id="btn-lang-toggle" onclick="toggleUILanguage()" class="px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-white text-red-700 font-black text-xs sm:text-sm border-3 border-slate-950 hover:bg-yellow-100 flex items-center gap-1.5">
+          <span>🌐</span>
+          <span id="lang-toggle-label">English</span>
+        </button>
+
+        <button id="btn-diff-toggle" onclick="toggleDifferentiation()" class="px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm border-3 border-slate-950 hover:bg-emerald-300 flex items-center gap-2">
+          <span>🎯</span>
+          <span id="diff-label">A組：數字＋圓點</span>
+        </button>
+
+        <button onclick="openTeacherLog()" class="px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-sky-300 text-slate-950 font-black text-xs sm:text-sm border-3 border-slate-950 hover:bg-sky-200 flex items-center gap-2">
+          <span>📊</span>
+          <span data-zh="教師後台日誌" data-en="Teacher Log">教師後台日誌</span>
+          <span id="log-badge" class="bg-slate-900 text-yellow-300 text-xs px-2 py-0.5 rounded-full">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== HOME SCREEN: 3 MAIN ZONES ==================== -->
+  <section id="home-screen" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6 sm:py-10 flex flex-col justify-center">
+    <!-- Hong Kong Supermarket Promo Banner Card -->
+    <div class="bg-white border-4 border-slate-900 rounded-3xl p-5 sm:p-8 shadow-xl mb-6 text-center relative overflow-hidden">
+      <div class="absolute top-0 left-0 right-0 h-3 bg-red-600"></div>
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-red-600 text-yellow-300 border-3 border-slate-900 font-black text-base sm:text-lg mb-3 mt-1">
+        <span>🏪</span>
+        <span data-zh="香港小小超級市場" data-en="HK Little Supermarket">香港小小超級市場</span>
+      </div>
+      <h2 class="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight" data-zh="歡迎回來，店長！" data-en="Welcome back, Store Manager!">歡迎回來，店長！</h2>
+      <p class="text-lg sm:text-2xl font-black text-red-600 mt-2.5" data-zh="請從熱身區開始挑戰吧！" data-en="Start your challenge from the Warm-up Zone!">請從熱身區開始挑戰吧！</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+      <!-- Zone 1 Card: 熱身區 (Arrow removed to unify button style) -->
+      <button onclick="enterZone(1)" class="btn-tactile rounded-3xl p-6 sm:p-8 bg-yellow-300 hover:bg-yellow-200 text-slate-950 flex flex-col items-center justify-between text-center min-h-[290px]">
+        <div class="w-24 h-24 rounded-3xl bg-white border-4 border-slate-900 flex items-center justify-center text-5xl sm:text-6xl shadow">
+          🖐️
+        </div>
+        <div class="my-4">
+          <div class="text-3xl sm:text-4xl font-black text-slate-950" data-zh="熱身區" data-en="Warm-up Zone">熱身區</div>
+          <div class="mt-3 flex flex-wrap justify-center gap-2">
+            <span class="px-3 py-1 rounded-xl bg-white border-2 border-slate-900 text-xs sm:text-sm font-black" data-zh="1-10數數熱身操" data-en="1-10 Counting Warm-up">1-10數數熱身操</span>
+            <span class="px-3 py-1 rounded-xl bg-white border-2 border-slate-900 text-xs sm:text-sm font-black" data-zh="貨架整理" data-en="Shelf Sorting">貨架整理</span>
+          </div>
+        </div>
+        <div class="w-full py-3 rounded-2xl bg-red-600 border-2 border-slate-900 text-yellow-300 font-black text-lg sm:text-xl" data-zh="進入" data-en="Enter">
+          進入
+        </div>
+      </button>
+
+      <!-- Zone 2 Card: 練習區 -->
+      <button onclick="enterZone(2)" class="btn-tactile rounded-3xl p-6 sm:p-8 bg-white hover:bg-red-50 text-slate-950 flex flex-col items-center justify-between text-center min-h-[290px]">
+        <div class="w-24 h-24 rounded-3xl bg-red-600 border-4 border-slate-900 flex items-center justify-center text-5xl sm:text-6xl shadow">
+          📓
+        </div>
+        <div class="my-4">
+          <div class="text-3xl sm:text-4xl font-black text-slate-950" data-zh="練習區" data-en="Practice Zone">練習區</div>
+          <div class="mt-3 flex flex-wrap justify-center gap-2">
+            <span class="px-3 py-1 rounded-xl bg-yellow-300 border-2 border-slate-900 text-xs sm:text-sm font-black" data-zh="物品有幾多" data-en="How Many Items">物品有幾多</span>
+            <span class="px-3 py-1 rounded-xl bg-yellow-300 border-2 border-slate-900 text-xs sm:text-sm font-black" data-zh="顧客買幾多" data-en="Customer Order">顧客買幾多</span>
+          </div>
+        </div>
+        <div class="w-full py-3 rounded-2xl bg-red-600 border-2 border-slate-900 text-yellow-300 font-black text-lg sm:text-xl" data-zh="進入" data-en="Enter">
+          進入
+        </div>
+      </button>
+
+      <!-- Zone 3 Card: 挑戰區 -->
+      <button onclick="enterZone(3)" class="btn-tactile rounded-3xl p-6 sm:p-8 bg-emerald-300 hover:bg-emerald-200 text-slate-950 flex flex-col items-center justify-between text-center min-h-[290px]">
+        <div class="w-24 h-24 rounded-3xl bg-white border-4 border-slate-900 flex items-center justify-center text-5xl sm:text-6xl shadow">
+          🕵️
+        </div>
+        <div class="my-4">
+          <div class="text-3xl sm:text-4xl font-black text-slate-950" data-zh="挑戰區" data-en="Challenge Zone">挑戰區</div>
+          <div class="mt-3 flex flex-wrap justify-center gap-2">
+            <span class="px-3 py-1 rounded-xl bg-white border-2 border-slate-900 text-xs sm:text-sm font-black" data-zh="點貨偵探" data-en="Stock Detective">點貨偵探</span>
+            <span class="px-3 py-1 rounded-xl bg-white border-2 border-slate-900 text-xs sm:text-sm font-black" data-zh="比大小" data-en="Compare Size">比大小</span>
+          </div>
+        </div>
+        <div class="w-full py-3 rounded-2xl bg-red-600 border-2 border-slate-900 text-yellow-300 font-black text-lg sm:text-xl" data-zh="進入" data-en="Enter">
+          進入
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <!-- ==================== WORKSPACE TOP BAR (SHOWN INSIDE A ZONE) ==================== -->
+  <div id="workspace-topbar" class="hidden max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4">
+    <div class="bg-white border-4 border-slate-900 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow">
+      <button onclick="goHome()" class="btn-tactile bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black px-5 py-2.5 rounded-xl text-base sm:text-xl flex items-center gap-2">
+        <span>🏠</span>
+        <span data-zh="返回首頁" data-en="Home">返回首頁</span>
+      </button>
+      <div id="active-zone-banner" class="px-5 py-2 rounded-xl bg-red-600 border-2 border-slate-900 text-yellow-300 font-black text-lg sm:text-2xl">
+        🖐️ 熱身區
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN INTERACTIVE WORKSPACE ==================== -->
+  <main id="main-workspace" class="hidden flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
+
+    <!-- =====================================================================
+         ZONE 1: 熱身區 (1-10數數熱身操 + 貨架整理)
+         ===================================================================== -->
+    <section id="module-1" class="space-y-5">
+      <!-- Sub-activity Switcher -->
+      <div class="flex flex-wrap gap-3 bg-white p-3 rounded-2xl border-4 border-slate-900 shadow">
+        <button id="sub1-a-btn" onclick="switchSubModule(1, 'a')" class="btn-tactile flex-1 min-w-[220px] py-3 px-4 rounded-xl bg-red-600 text-yellow-300 font-black text-base sm:text-xl" data-zh="🖐️ 1-10數數熱身操" data-en="🖐️ 1-10 Counting Warm-up">
+          🖐️ 1-10數數熱身操
+        </button>
+        <button id="sub1-b-btn" onclick="switchSubModule(1, 'b')" class="btn-tactile flex-1 min-w-[220px] py-3 px-4 rounded-xl bg-slate-100 text-slate-900 font-black text-base sm:text-xl" data-zh="📦 貨架整理" data-en="📦 Shelf Sorting">
+          📦 貨架整理
+        </button>
+      </div>
+
+      <!-- SUB-ACTIVITY 1A: 1-10數數熱身操 -->
+      <div id="sub1-a" class="bg-white rounded-3xl border-4 border-slate-900 p-4 sm:p-6 shadow-md space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-4 border-slate-200">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-900" data-zh="🖐️ 1-10數數熱身操" data-en="🖐️ 1-10 Counting Warm-up">🖐️ 1-10數數熱身操</h2>
+            <p id="gesture-warmup-subtitle" class="text-sm sm:text-base font-bold text-slate-600" data-zh="撳一下任何一張數字卡，或者按自動順序播放一齊數！" data-en="Tap any number card, or press Auto Play to count together!">撳一下任何一張數字卡，或者按自動順序播放一齊數！</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Auto-play button with Pause/Resume support -->
+            <button id="btn-gesture-autoplay" onclick="toggleGestureAutoPlay()" class="btn-tactile bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-5 py-3 rounded-2xl text-base sm:text-lg flex items-center gap-2">
+              <span id="gesture-autoplay-icon">▶️</span>
+              <span id="gesture-autoplay-label" data-zh="自動順序播 1–10" data-en="Auto Play 1–10">自動順序播 1–10</span>
+            </button>
+            <!-- Practice Mode Toggle Button -->
+            <button id="btn-gesture-practice-toggle" onclick="toggleGesturePracticeMode()" class="btn-tactile bg-amber-400 hover:bg-amber-300 text-slate-950 font-black px-5 py-3 rounded-2xl text-base sm:text-lg flex items-center gap-2">
+              <span id="gesture-practice-icon">🎯</span>
+              <span id="gesture-practice-label" data-zh="練習模式" data-en="Practice Mode">練習模式</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Practice Mode Question Type Selector & 3-Heart Lives (Visible only in Practice Mode) -->
+        <div id="gesture-practice-type-bar" class="hidden bg-amber-100 border-3 border-slate-900 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-black text-sm sm:text-base text-slate-900" data-zh="📝 選擇測驗題型：" data-en="📝 Quiz Type:">📝 選擇測驗題型：</span>
+            <button id="prac-type-random" onclick="setGesturePracticeType('random')" class="px-3.5 py-1.5 rounded-xl bg-red-600 text-yellow-300 border-2 border-slate-900 font-black text-xs sm:text-sm" data-zh="🎲 隨機出題" data-en="🎲 Random">🎲 隨機出題</button>
+            <button id="prac-type-audio" onclick="setGesturePracticeType('audio')" class="px-3.5 py-1.5 rounded-xl bg-white text-slate-900 border-2 border-slate-900 font-black text-xs sm:text-sm" data-zh="🔊 題型A：聽語音選卡" data-en="🔊 Type A: Listen &amp; Pick">🔊 題型A：聽語音選卡</button>
+            <button id="prac-type-number" onclick="setGesturePracticeType('number')" class="px-3.5 py-1.5 rounded-xl bg-white text-slate-900 border-2 border-slate-900 font-black text-xs sm:text-sm" data-zh="🔢 題型B：看數字選卡" data-en="🔢 Type B: See Number &amp; Pick">🔢 題型B：看數字選卡</button>
+          </div>
+          <!-- 3-Heart Lives Display -->
+          <div id="hearts-warmup_practice" class="inline-flex items-center gap-1 px-3.5 py-1 rounded-2xl bg-white border-3 border-slate-900 shadow-sm text-2xl sm:text-3xl" aria-label="Lives">❤️❤️❤️</div>
+        </div>
+
+        <!-- Spotlight Demonstration Card -->
+        <div id="gesture-spotlight" class="bg-yellow-50 border-4 border-slate-900 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-5">
+          <div id="spotlight-svg" class="w-48 h-36 bg-white border-3 border-slate-900 rounded-2xl p-2 flex-shrink-0 shadow flex items-center justify-center"></div>
+          <div class="text-center sm:text-left space-y-2 flex-1">
+            <div id="spotlight-title" class="text-2xl sm:text-4xl font-black text-red-600">數字 1</div>
+            <div id="spotlight-dots" class="flex flex-wrap justify-center sm:justify-start gap-1.5 py-1"></div>
+            <p id="spotlight-desc" class="text-xl sm:text-3xl font-black text-slate-950">舉起 1 隻手指</p>
+            <div id="spotlight-practice-actions" class="hidden pt-1 flex flex-wrap justify-center sm:justify-start gap-2">
+              <button onclick="replayGesturePracticePrompt()" class="btn-tactile bg-sky-300 hover:bg-sky-200 text-slate-950 font-black px-5 py-2.5 rounded-2xl text-base sm:text-lg inline-flex items-center gap-2">
+                <span>🔊</span>
+                <span data-zh="再聽一次" data-en="Listen Again">再聽一次</span>
+              </button>
+              <button onclick="startNextGesturePracticeQuestion()" class="btn-tactile bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black px-5 py-2.5 rounded-2xl text-base sm:text-lg inline-flex items-center gap-2">
+                <span>🎲</span>
+                <span data-zh="下一題" data-en="Next Question">下一題</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1-10 Interactive Gesture Cards Grid -->
+        <div id="gesture-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
+          <!-- Populated by initGestureGrid() -->
+        </div>
+      </div>
+
+      <!-- SUB-ACTIVITY 1B: 貨架整理 (Arrange Same-Color Products Left-to-Right by Number via Dragging + Drag Trail) -->
+      <div id="sub1-b" class="hidden bg-white rounded-3xl border-4 border-slate-900 p-4 sm:p-6 shadow-md space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-4 border-slate-200">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-900" data-zh="📦 貨架整理" data-en="📦 Shelf Sorting">📦 貨架整理</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 3-Heart Lives Display -->
+            <div id="hearts-shelf_sort" class="inline-flex items-center gap-1 px-3.5 py-1 rounded-2xl bg-rose-50 border-3 border-slate-900 shadow-sm text-2xl sm:text-3xl" aria-label="Lives">❤️❤️❤️</div>
+            <select id="sort-count-select" onchange="setupShelfSortingRound()" class="bg-yellow-100 border-3 border-slate-900 rounded-xl px-3 py-2 font-black text-base text-slate-900">
+              <option value="5" selected>5 件商品 (1–5)</option>
+              <option value="10">10 件商品 (1–10)</option>
+            </select>
+            <button onclick="setupShelfSortingRound()" class="btn-tactile bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black px-4 py-2 rounded-xl text-sm sm:text-base" data-zh="🎲 換一批商品" data-en="🎲 New Products">
+              🎲 換一批商品
+            </button>
+          </div>
+        </div>
+
+        <!-- Supermarket Shelf Display -->
+        <div class="supermarket-shelf rounded-3xl p-5 sm:p-6 space-y-3">
+          <!-- "小" directly above leftmost item, "大" directly above rightmost item -->
+          <div class="flex items-center justify-between px-4 sm:px-8">
+            <span class="px-4 py-1 rounded-xl bg-blue-600 text-white border-3 border-slate-900 font-black text-xl sm:text-2xl shadow" data-zh="小" data-en="Small">小</span>
+            <div class="flex-1 mx-4 flex items-center">
+              <div class="h-1.5 w-full bg-slate-900 rounded-full"></div>
+              <span class="text-2xl font-black text-slate-900 -ml-1">▶</span>
+            </div>
+            <span class="px-4 py-1 rounded-xl bg-red-600 text-white border-3 border-slate-900 font-black text-xl sm:text-2xl shadow" data-zh="大" data-en="Large">大</span>
+          </div>
+
+          <!-- Shelf Slots Container -->
+          <div id="shelf-sorting-slots" class="grid grid-cols-5 gap-3 sm:gap-4 min-h-[155px] p-3 bg-white/90 rounded-2xl border-3 border-slate-900">
+            <!-- Numbered same-color items rendered here -->
+          </div>
+        </div>
+
+        <!-- Instruction Banner with Bold Enlarged Colored Left/Right/Small/Large -->
+        <div id="sort-status-banner" class="p-4 rounded-2xl bg-yellow-100 border-3 border-slate-900 text-center font-black text-base sm:text-xl text-slate-900">
+          請按照商品上的數字，從<span class="text-2xl sm:text-3xl font-black text-blue-700 mx-1 underline">左</span>到<span class="text-2xl sm:text-3xl font-black text-emerald-700 mx-1 underline">右</span>由<span class="text-2xl sm:text-3xl font-black text-purple-700 mx-1 underline">小</span>到<span class="text-2xl sm:text-3xl font-black text-red-600 mx-1 underline">大</span>排列！
+        </div>
+
+        <!-- Check Button for Shelf Sorting -->
+        <div class="flex justify-center">
+          <button onclick="verifyShelfSorting()" class="btn-tactile w-full sm:w-auto min-w-[260px] bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black py-3.5 px-8 rounded-2xl text-xl sm:text-2xl" data-zh="✅ 核對" data-en="✅ Check">
+            ✅ 核對
+          </button>
+        </div>
+
+        <!-- Popup Reference Number Card (Shown when clicking an item) -->
+        <div id="sort-item-reference-card" class="hidden bg-sky-50 border-4 border-slate-900 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-center gap-5 animate-pop-in shadow-md">
+          <div id="sort-ref-gesture" class="w-36 h-28 bg-white border-3 border-slate-900 rounded-2xl p-2 flex-shrink-0"></div>
+          <div class="text-center sm:text-left space-y-2">
+            <div id="sort-ref-title" class="text-2xl sm:text-3xl font-black text-red-600">數字 1</div>
+            <div id="sort-ref-dots" class="flex flex-wrap justify-center sm:justify-start gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ZONE 2: 練習區 (物品有幾多 + 顧客買幾多)
+         ===================================================================== -->
+    <section id="module-2" class="hidden space-y-5">
+      <!-- Sub-activity Switcher -->
+      <div class="flex flex-wrap gap-3 bg-white p-3 rounded-2xl border-4 border-slate-900 shadow">
+        <button id="sub2-a-btn" onclick="switchSubModule(2, 'a')" class="btn-tactile flex-1 min-w-[220px] py-3 px-4 rounded-xl bg-red-600 text-yellow-300 font-black text-base sm:text-xl" data-zh="💮 物品有幾多" data-en="💮 How Many Items">
+          💮 物品有幾多
+        </button>
+        <button id="sub2-b-btn" onclick="switchSubModule(2, 'b')" class="btn-tactile flex-1 min-w-[220px] py-3 px-4 rounded-xl bg-slate-100 text-slate-900 font-black text-base sm:text-xl" data-zh="🛒 顧客買幾多" data-en="🛒 Customer Order">
+          🛒 顧客買幾多
+        </button>
+      </div>
+
+      <!-- SUB-ACTIVITY 2A: 物品有幾多 (Stamp counting + Hint toggle + Number cards after stamping) -->
+      <div id="sub2-a" class="bg-white rounded-3xl border-4 border-slate-900 p-4 sm:p-6 shadow-md space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-4 border-slate-200">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-900" data-zh="💮 物品有幾多" data-en="💮 How Many Items?">💮 物品有幾多</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 3-Heart Lives Display -->
+            <div id="hearts-how_many" class="inline-flex items-center gap-1 px-3.5 py-1 rounded-2xl bg-rose-50 border-3 border-slate-900 shadow-sm text-2xl sm:text-3xl" aria-label="Lives">❤️❤️❤️</div>
+            <!-- Hint Button: toggles visibility of count numbers & progress text -->
+            <button id="btn-howmany-hint" onclick="toggleHowManyHint()" class="btn-tactile bg-amber-300 hover:bg-amber-200 text-slate-950 font-black px-4 py-2.5 rounded-xl text-sm sm:text-base flex items-center gap-1.5">
+              <span>💡</span>
+              <span id="howmany-hint-label" data-zh="提示（顯示標記數字）" data-en="Hint (Show Numbers)">提示（顯示標記數字）</span>
+            </button>
+            <button onclick="setupHowManyRound()" class="btn-tactile bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black px-4 py-2.5 rounded-xl text-sm sm:text-base" data-zh="🎲 換一題" data-en="🎲 New Shelf">
+              🎲 換一題
+            </button>
+          </div>
+        </div>
+
+        <!-- Supermarket Shelf with 1-10 Items -->
+        <div class="supermarket-shelf rounded-3xl p-5">
+          <div class="flex flex-col items-center justify-center mb-4 gap-2 text-center">
+            <span class="px-6 py-2 rounded-2xl bg-red-600 text-yellow-300 border-3 border-slate-900 font-black text-xl sm:text-2xl shadow-md" data-zh="🏪 超市貨架（點擊商品蓋章）" data-en="🏪 Supermarket Shelf (Tap to Stamp)">🏪 超市貨架（點擊商品蓋章）</span>
+            <span id="howmany-stamp-progress" class="hidden font-black text-base sm:text-lg text-slate-900">已蓋章 0 個，繼續努力！</span>
+          </div>
+          <div id="howmany-shelf-grid" class="bg-white border-3 border-slate-900 rounded-2xl p-5 grid grid-cols-5 gap-4 min-h-[210px] place-items-center">
+            <!-- 1-10 random items rendered here -->
+          </div>
+        </div>
+
+        <!-- Number Cards Panel (Revealed ONLY after ALL items are stamped) -->
+        <div id="howmany-cards-panel" class="hidden bg-emerald-50 border-4 border-emerald-800 rounded-3xl p-5 space-y-4 animate-pop-in">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xl sm:text-2xl font-black text-emerald-950" data-zh="🎯 總共有幾多個商品？" data-en="🎯 How many products in total?">🎯 總共有幾多個商品？</h3>
+            <span id="howmany-result-badge" class="px-3 py-1 rounded-xl bg-white border-2 border-slate-900 font-black text-sm text-slate-800" data-zh="請撳出正確數字卡" data-en="Tap the right number card">請撳出正確數字卡</span>
+          </div>
+          <div id="howmany-number-choices" class="grid grid-cols-5 sm:grid-cols-10 gap-2.5">
+            <!-- 1-10 clickable number cards -->
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-ACTIVITY 2B: 顧客買幾多 (Customer Request + Drag Items to Basket + Check Button) -->
+      <div id="sub2-b" class="hidden bg-white rounded-3xl border-4 border-slate-900 p-4 sm:p-6 shadow-md space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-4 border-slate-200">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-900" data-zh="🛒 顧客買幾多" data-en="🛒 Customer Order">🛒 顧客買幾多</h2>
+            <p class="text-sm sm:text-base font-bold text-slate-600" data-zh="睇清楚顧客想買幾多個，把對應數量嘅商品拖入購物籃！" data-en="Check how many items the customer wants and drag them into the basket!">睇清楚顧客想買幾多個，把對應數量嘅商品拖入購物籃！</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 3-Heart Lives Display -->
+            <div id="hearts-customer_order" class="inline-flex items-center gap-1 px-3.5 py-1 rounded-2xl bg-rose-50 border-3 border-slate-900 shadow-sm text-2xl sm:text-3xl" aria-label="Lives">❤️❤️❤️</div>
+            <button onclick="setupCustomerOrderRound()" class="btn-tactile bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black px-4 py-2.5 rounded-xl text-sm sm:text-base" data-zh="🎲 下一位顧客" data-en="🎲 Next Customer">
+              🎲 下一位顧客
+            </button>
+          </div>
+        </div>
+
+        <!-- Top Row: Customer Avatar & Bold Large Number Request + Shopping Basket -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <!-- Customer Request Card -->
+          <div class="lg:col-span-6 bg-yellow-50 border-4 border-slate-900 rounded-3xl p-5 flex items-center gap-4">
+            <div class="flex flex-col items-center flex-shrink-0">
+              <div id="customer-name-tag" class="mb-1.5 px-3 py-0.5 rounded-xl bg-red-600 text-yellow-300 border-2 border-slate-900 font-black text-sm sm:text-base shadow-sm">
+                陳太
+              </div>
+              <div id="customer-avatar-box" class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-white border-4 border-slate-900 flex items-center justify-center shadow">
+                <!-- Cartoon customer head SVG -->
+              </div>
+            </div>
+            <div class="bg-white border-3 border-slate-900 rounded-2xl p-4 flex-1 shadow-sm flex items-center">
+              <div id="customer-request-text" class="text-xl sm:text-2xl font-black text-slate-900 leading-relaxed">
+                「請畀我 <span class="text-4xl sm:text-6xl font-black text-red-600 underline mx-1">8</span> 個蘋果。」
+              </div>
+            </div>
+          </div>
+
+          <!-- Shopping Basket Dropzone -->
+          <div class="lg:col-span-6 bg-emerald-50 border-4 border-emerald-800 rounded-3xl p-5 flex flex-col justify-between">
+            <div class="flex flex-col items-center mb-2 gap-1">
+              <span class="px-5 py-1.5 rounded-xl bg-emerald-800 text-white font-black text-lg sm:text-xl shadow-sm" data-zh="🧺 購物籃" data-en="🧺 Shopping Basket">🧺 購物籃</span>
+            </div>
+            <div id="customer-basket-dropzone" class="min-h-[130px] bg-white border-4 border-dashed border-emerald-700 rounded-2xl p-3 flex flex-wrap gap-2.5 items-center justify-center">
+              <!-- Dragged items appear here -->
+            </div>
+            <button onclick="verifyCustomerOrder()" class="btn-tactile mt-3 w-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black py-3 px-5 rounded-2xl text-lg sm:text-xl" data-zh="✅ 核對" data-en="✅ Check">
+              ✅ 核對
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Row: 10 Available Items on Supermarket Shelf -->
+        <div class="supermarket-shelf rounded-3xl p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <span class="font-black text-base sm:text-lg text-slate-900" data-zh="🏪 貨架商品（共 10 個，請拖曳入購物籃）" data-en="🏪 Shelf Items (10 available — drag into basket)">🏪 貨架商品（共 10 個，請拖曳入購物籃）</span>
+            <span class="text-xs sm:text-sm font-bold text-slate-600" data-zh="（點按籃內商品可放回貨架）" data-en="(Tap item in basket to return)">（點按籃內商品可放回貨架）</span>
+          </div>
+          <div id="customer-shelf-items" class="grid grid-cols-5 sm:grid-cols-10 gap-2.5 place-items-center bg-white/90 border-3 border-slate-900 rounded-2xl p-3">
+            <!-- 10 draggable items -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ZONE 3: 挑戰區 (點貨偵探 + 比大小)
+         ===================================================================== -->
+    <section id="module-3" class="hidden space-y-5">
+      <!-- Activity Switcher -->
+      <div class="flex flex-wrap gap-3 bg-white p-3 rounded-2xl border-4 border-slate-900 shadow">
+        <button id="sub3-a-btn" onclick="switchSubModule(3, 'a')" class="btn-tactile flex-1 min-w-[220px] py-3 px-4 rounded-xl bg-red-600 text-yellow-300 font-black text-base sm:text-xl" data-zh="🕵️ 點貨偵探" data-en="🕵️ Stock Detective">
+          🕵️ 點貨偵探
+        </button>
+        <button id="sub3-b-btn" onclick="switchSubModule(3, 'b')" class="btn-tactile flex-1 min-w-[220px] py-3 px-4 rounded-xl bg-slate-100 text-slate-900 font-black text-base sm:text-xl" data-zh="⚖️ 比大小" data-en="⚖️ Compare Size">
+          ⚖️ 比大小
+        </button>
+      </div>
+
+      <!-- ACTIVITY 3A: 點貨偵探 -->
+      <div id="sub3-a" class="bg-white rounded-3xl border-4 border-slate-900 p-4 sm:p-6 shadow-md space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-4 border-slate-200">
+          <h2 class="text-2xl sm:text-3xl font-black text-slate-900" data-zh="🕵️ 看看迷糊店員錯在哪？" data-en="🕵️ Where did the clerk make a mistake?">🕵️ 看看迷糊店員錯在哪？</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 3-Heart Lives Display -->
+            <div id="hearts-detective" class="inline-flex items-center gap-1 px-3.5 py-1 rounded-2xl bg-rose-50 border-3 border-slate-900 shadow-sm text-2xl sm:text-3xl" aria-label="Lives">❤️❤️❤️</div>
+            <button onclick="nextDetectiveScenario()" class="btn-tactile bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black px-5 py-2.5 rounded-xl text-sm sm:text-base" data-zh="🔄 換一個情景" data-en="🔄 Change Scenario">
+              🔄 換一個情景
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Left: Cartoon Clerk Head Only + Manual Start Counting Button + Shelf Stage -->
+          <div class="lg:col-span-6 bg-yellow-50 border-4 border-slate-900 rounded-3xl p-5 flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <!-- Cartoon Head Only SVG -->
+                <div id="clerk-head-avatar" class="w-20 h-20 rounded-full bg-white border-4 border-slate-900 flex items-center justify-center overflow-hidden shadow flex-shrink-0">
+                  <!-- Populated with pure head SVG -->
+                </div>
+                <div class="font-black text-lg sm:text-xl text-slate-900" data-zh="看看迷糊店員錯在哪？" data-en="Where did the clerk make a mistake?">
+                  看看迷糊店員錯在哪？
+                </div>
+              </div>
+              <button id="btn-clerk-start-count" onclick="startClerkCountingDemo()" class="btn-tactile bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-4 py-3 rounded-2xl text-base sm:text-lg flex items-center gap-1.5 flex-shrink-0">
+                <span>▶️</span>
+                <span data-zh="開始數數" data-en="Start Counting">開始數數</span>
+              </button>
+            </div>
+
+            <!-- Shelf Items Stage (Clerk points here during demo; Student stamps here after diagnosing!) -->
+            <div id="detective-demo-stage" class="supermarket-shelf rounded-2xl p-4 min-h-[200px] grid grid-cols-4 gap-3 place-items-center">
+              <!-- Items rendered here -->
+            </div>
+
+            <div id="detective-stage-hint" class="text-center font-black text-sm sm:text-base text-slate-700" data-zh="撳「開始數數」，觀察店員點樣數數！" data-en="Press 'Start Counting' and watch how the clerk counts!">
+              撳「開始數數」，觀察店員點樣數數！
+            </div>
+          </div>
+
+          <!-- Right: Step 1 MCQ -> Step 2 Direct Tap-to-Stamp -> Step 3 Number Card Selection -->
+          <div class="lg:col-span-6 flex flex-col justify-center space-y-4">
+            <!-- STEP 1: Multiple Choice Question (3 concise scenario options) -->
+            <div id="detective-mcq-panel" class="bg-slate-100 border-4 border-slate-900 rounded-3xl p-5 space-y-3">
+              <h3 class="text-lg sm:text-xl font-black text-slate-900" data-zh="請選出迷糊店員錯在哪裡：" data-en="Select the clerk's mistake:">請選出迷糊店員錯在哪裡：</h3>
+              <div id="detective-mcq-options" class="grid grid-cols-1 gap-3">
+                <button id="diag-opt-0" onclick="submitDetectiveDiagnosisByIndex(0)" class="btn-tactile bg-white hover:bg-yellow-100 text-left p-4 rounded-2xl font-black text-xl sm:text-2xl flex items-center gap-3">
+                  <span class="opt-icon text-2xl">🔀</span>
+                  <span class="opt-label">亂咁指</span>
+                </button>
+                <button id="diag-opt-1" onclick="submitDetectiveDiagnosisByIndex(1)" class="btn-tactile bg-white hover:bg-yellow-100 text-left p-4 rounded-2xl font-black text-xl sm:text-2xl flex items-center gap-3">
+                  <span class="opt-icon text-2xl">🔁</span>
+                  <span class="opt-label">重複數數</span>
+                </button>
+                <button id="diag-opt-2" onclick="submitDetectiveDiagnosisByIndex(2)" class="btn-tactile bg-white hover:bg-yellow-100 text-left p-4 rounded-2xl font-black text-xl sm:text-2xl flex items-center gap-3">
+                  <span class="opt-icon text-2xl">❓</span>
+                  <span class="opt-label">不知道總數</span>
+                </button>
+              </div>
+              <div id="detective-mcq-feedback" class="hidden p-3 rounded-xl bg-rose-200 border-2 border-slate-900 font-black text-sm sm:text-base text-rose-950 text-center"></div>
+            </div>
+
+            <!-- STEP 2: Direct Tap-to-Stamp Prompt -->
+            <div id="detective-stamp-panel" class="hidden bg-purple-50 border-4 border-purple-900 rounded-3xl p-5 space-y-2 animate-pop-in">
+              <div class="flex items-center justify-center text-center">
+                <h3 class="text-lg sm:text-xl font-black text-purple-950" data-zh="💮 直接點擊左邊商品蓋章數數" data-en="💮 Tap each product on the left to stamp">💮 直接點擊左邊商品蓋章數數</h3>
+              </div>
+            </div>
+
+            <!-- STEP 3: Number Cards Selection (Shown ONLY after all items are stamped) -->
+            <div id="detective-cards-panel" class="hidden bg-emerald-50 border-4 border-emerald-800 rounded-3xl p-5 space-y-3 animate-pop-in">
+              <h3 class="text-lg sm:text-xl font-black text-emerald-950" data-zh="🔢 蓋完章啦！總共有幾多個商品？" data-en="🔢 All stamped! How many items in total?">🔢 蓋完章啦！總共有幾多個商品？</h3>
+              <div id="detective-card-choices" class="grid grid-cols-5 gap-2.5">
+                <!-- 1-10 number cards -->
+              </div>
+              <div id="detective-cards-feedback" class="hidden p-3 rounded-xl bg-amber-200 border-2 border-slate-900 font-black text-sm sm:text-base text-slate-950 text-center"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTIVITY 3B: 比大小 (物品數量比大小 + 數字比大小) -->
+      <div id="sub3-b" class="hidden bg-white rounded-3xl border-4 border-slate-900 p-4 sm:p-6 shadow-md space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-4 border-slate-200">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="text-2xl sm:text-3xl font-black text-red-600 mr-2" data-zh="⚖️ 比大小" data-en="⚖️ Compare Size">⚖️ 比大小</h2>
+            <button id="cmp-mode-objects-btn" onclick="setCompareMode('objects')" class="btn-tactile bg-yellow-400 text-slate-950 font-black px-4 py-2.5 rounded-xl text-sm sm:text-base" data-zh="🍎 物品數量比大小" data-en="🍎 Compare Quantities">
+              🍎 物品數量比大小
+            </button>
+            <button id="cmp-mode-numbers-btn" onclick="setCompareMode('numbers')" class="btn-tactile bg-white text-slate-950 font-black px-4 py-2.5 rounded-xl text-sm sm:text-base" data-zh="🔢 數字比大小" data-en="🔢 Compare Numbers">
+              🔢 數字比大小
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 3-Heart Lives Display -->
+            <div id="hearts-compare" class="inline-flex items-center gap-1 px-3.5 py-1 rounded-2xl bg-rose-50 border-3 border-slate-900 shadow-sm text-2xl sm:text-3xl" aria-label="Lives">❤️❤️❤️</div>
+            <button onclick="setupCompareRound()" class="btn-tactile bg-sky-300 hover:bg-sky-200 text-slate-950 font-black px-4 py-2.5 rounded-xl text-sm sm:text-base" data-zh="🎲 換一題" data-en="🎲 New Question">
+              🎲 換一題
+            </button>
+          </div>
+        </div>
+
+        <!-- Question Banner (Bigger/More vs Smaller/Less) -->
+        <div id="compare-question-banner" class="bg-red-600 text-white border-4 border-slate-900 rounded-3xl p-4 text-center shadow">
+          <span id="compare-question-text" class="text-2xl sm:text-4xl font-black text-yellow-300">請選出：哪邊數量比較大（多）？</span>
+        </div>
+
+        <!-- Answer Reveal Banner when all 3 hearts are depleted -->
+        <div id="compare-result-banner" class="hidden rounded-2xl p-3.5 border-3 border-slate-900 bg-amber-200 text-slate-950 text-center font-black text-lg sm:text-xl"></div>
+
+        <!-- MODE 1: 物品數量比大小 -->
+        <div id="compare-objects-view" class="space-y-5">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <!-- Left Pile Card -->
+            <div class="bg-amber-50 border-4 border-slate-900 rounded-3xl p-4 flex flex-col justify-between space-y-3">
+              <div id="cmp-left-pile" class="min-h-[160px] bg-white border-3 border-slate-900 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-center">
+                <!-- Left items -->
+              </div>
+              <button id="btn-cmp-obj-left" onclick="submitObjectCompare('left')" class="btn-tactile w-full py-3.5 rounded-2xl bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black text-xl" data-zh="👈 揀左邊" data-en="👈 Pick Left">
+                👈 揀左邊
+              </button>
+            </div>
+
+            <!-- Right Pile Card -->
+            <div class="bg-sky-50 border-4 border-slate-900 rounded-3xl p-4 flex flex-col justify-between space-y-3">
+              <div id="cmp-right-pile" class="min-h-[160px] bg-white border-3 border-slate-900 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-center">
+                <!-- Right items -->
+              </div>
+              <button id="btn-cmp-obj-right" onclick="submitObjectCompare('right')" class="btn-tactile w-full py-3.5 rounded-2xl bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black text-xl" data-zh="👉 揀右邊" data-en="👉 Pick Right">
+                👉 揀右邊
+              </button>
+            </div>
+          </div>
+
+          <!-- Error Scaffolding: Ten-Frames (十格陣) below each pile when wrong -->
+          <div id="compare-tenframes-scaffold" class="hidden bg-emerald-50 border-4 border-emerald-800 rounded-3xl p-5 space-y-4 animate-pop-in">
+            <div class="text-center font-black text-base sm:text-xl text-emerald-950" data-zh="🧩 先把兩邊物品分別拖入下面嘅「十格陣」排整齊，再比較哪邊大或小！" data-en="🧩 Drag both piles into the Ten-Frames below to align them, then compare again!">
+              🧩 先把兩邊物品分別拖入下面嘅「十格陣」排整齊，再比較哪邊大或小！
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div class="bg-white border-3 border-emerald-800 rounded-2xl p-3">
+                <div class="text-center text-xl sm:text-2xl font-black text-emerald-950 mb-3" data-zh="左邊十格陣" data-en="Left Ten-Frame">左邊十格陣</div>
+                <div id="cmp-left-tenframe" class="grid grid-cols-5 grid-rows-2 gap-2">
+                  <!-- 10 cells (1-10) -->
+                </div>
+              </div>
+              <div class="bg-white border-3 border-emerald-800 rounded-2xl p-3">
+                <div class="text-center text-xl sm:text-2xl font-black text-emerald-950 mb-3" data-zh="右邊十格陣" data-en="Right Ten-Frame">右邊十格陣</div>
+                <div id="cmp-right-tenframe" class="grid grid-cols-5 grid-rows-2 gap-2">
+                  <!-- 10 cells (1-10) -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODE 2: 數字比大小 -->
+        <div id="compare-numbers-view" class="hidden space-y-5">
+          <div class="grid grid-cols-2 gap-5 max-w-3xl mx-auto">
+            <!-- Left Number Card -->
+            <button id="btn-cmp-num-left" onclick="submitNumberCompare('left')" class="btn-tactile bg-yellow-100 hover:bg-yellow-200 rounded-3xl p-8 flex flex-col items-center justify-center min-h-[200px]">
+              <span id="cmp-num-left-val" class="text-7xl sm:text-8xl font-black text-slate-950">4</span>
+            </button>
+
+            <!-- Right Number Card -->
+            <button id="btn-cmp-num-right" onclick="submitNumberCompare('right')" class="btn-tactile bg-sky-100 hover:bg-sky-200 rounded-3xl p-8 flex flex-col items-center justify-center min-h-[200px]">
+              <span id="cmp-num-right-val" class="text-7xl sm:text-8xl font-black text-slate-950">8</span>
+            </button>
+          </div>
+
+          <!-- Error Scaffolding: Stacked Top & Bottom Ten-Frames + Draggable Items Pool -->
+          <div id="compare-numorder-scaffold" class="hidden bg-emerald-50 border-4 border-emerald-800 rounded-3xl p-5 space-y-5 animate-pop-in">
+            <div id="cmp-numorder-heading" class="text-center font-black text-lg sm:text-xl text-emerald-950 bg-white border-3 border-emerald-800 rounded-2xl p-3">
+              🧩 請根據上面兩個數字，把對應數量嘅商品分別拖入上下兩個十格陣！
+            </div>
+
+            <!-- Vertically Stacked Ten-Frames (Top = Left Number, Bottom = Right Number) -->
+            <div class="max-w-2xl mx-auto space-y-4">
+              <div id="cmp-num-top-tf-card" class="bg-amber-50 border-3 border-slate-900 rounded-2xl p-4 shadow">
+                <div id="cmp-num-top-tf-title" class="text-center text-xl sm:text-2xl font-black text-amber-950 mb-3">數字 4 的十格陣</div>
+                <div id="cmp-num-top-tenframe" class="grid grid-cols-5 grid-rows-2 gap-2">
+                  <!-- 10 cells (1-10) -->
+                </div>
+              </div>
+
+              <div id="cmp-num-bottom-tf-card" class="bg-sky-50 border-3 border-slate-900 rounded-2xl p-4 shadow">
+                <div id="cmp-num-bottom-tf-title" class="text-center text-xl sm:text-2xl font-black text-sky-950 mb-3">數字 8 的十格陣</div>
+                <div id="cmp-num-bottom-tenframe" class="grid grid-cols-5 grid-rows-2 gap-2">
+                  <!-- 10 cells (1-10) -->
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom Draggable Products Pool -->
+            <div class="supermarket-shelf rounded-2xl p-4 space-y-2">
+              <div class="text-center font-black text-base sm:text-lg text-slate-900" data-zh="👇 拖動下面嘅商品放入上面兩個十格陣" data-en="👇 Drag the items below into the two Ten-Frames above">
+                👇 拖動下面嘅商品放入上面兩個十格陣
+              </div>
+              <div id="cmp-num-items-pool" class="bg-white/95 border-3 border-slate-900 rounded-2xl p-3 flex flex-wrap justify-center gap-2.5 min-h-[76px]">
+                <!-- Draggable items rendered here -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== TEACHER PROCESS DATA LOG MODAL (後台日誌) ==================== -->
+  <div id="teacher-log-modal" class="hidden fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white border-4 border-slate-900 rounded-3xl max-w-5xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Modal Header -->
+      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-black text-yellow-300" data-zh="📊 教師後台日誌（解題歷程數據）" data-en="📊 Teacher Process Analytics Log">📊 教師後台日誌（解題歷程數據）</h2>
+          <p class="text-xs sm:text-sm text-slate-300 font-bold" data-zh="自動追蹤點數序列、重複點擊、猶豫時間與自我修正軌跡" data-en="Tracks drag sequence, duplicate taps, hesitation time &amp; self-corrections">自動追蹤點數序列、重複點擊、猶豫時間與自我修正軌跡</p>
+        </div>
+        <button onclick="closeTeacherLog()" class="bg-red-500 hover:bg-red-400 text-white font-black px-4 py-2 rounded-xl border-2 border-white text-base sm:text-lg" data-zh="✖ 關閉" data-en="✖ Close">
+          ✖ 關閉
+        </button>
+      </div>
+
+      <!-- Summary KPI Cards (4 Core Process Metrics) -->
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-blue-50 border-3 border-blue-900 rounded-2xl p-3.5">
+            <div class="text-xs font-black text-blue-800" data-zh="1. 物件拖曳／點算序列" data-en="1. Drag / Count Sequence">1. 物件拖曳／點算序列</div>
+            <div id="kpi-sequence-count" class="text-2xl font-black text-slate-900 mt-1">0 次</div>
+            <div id="kpi-sequence-latest" class="text-xs font-bold text-slate-600 mt-1 truncate">尚未有紀錄</div>
+          </div>
+
+          <div class="bg-rose-50 border-3 border-rose-900 rounded-2xl p-3.5">
+            <div class="text-xs font-black text-rose-800" data-zh="2. 重複點擊同一物件" data-en="2. Duplicate Object Taps">2. 重複點擊同一物件</div>
+            <div id="kpi-duplicate-count" class="text-2xl font-black text-rose-700 mt-1">0 次</div>
+            <div class="text-xs font-bold text-slate-600 mt-1" data-zh="評估工作記憶與漏重數" data-en="Working memory check">評估工作記憶與漏重數</div>
+          </div>
+
+          <div class="bg-amber-50 border-3 border-amber-900 rounded-2xl p-3.5">
+            <div class="text-xs font-black text-amber-800" data-zh="3. 選卡猶豫時間" data-en="3. Card Selection Hesitation">3. 選卡猶豫時間</div>
+            <div id="kpi-hesitation-avg" class="text-2xl font-black text-slate-900 mt-1">-- 秒</div>
+            <div id="kpi-hesitation-diag" class="text-xs font-bold text-slate-600 mt-1">&gt;4.5s 提示疑似停頓重數</div>
+          </div>
+
+          <div class="bg-emerald-50 border-3 border-emerald-900 rounded-2xl p-3.5">
+            <div class="text-xs font-black text-emerald-800" data-zh="4. 挑戰診斷與自我修正" data-en="4. Diagnosis &amp; Self-Edits">4. 挑戰診斷與自我修正</div>
+            <div id="kpi-self-correction" class="text-2xl font-black text-emerald-700 mt-1">0 次</div>
+            <div class="text-xs font-bold text-slate-600 mt-1" data-zh="反映後設認知推理調整" data-en="Metacognitive adjustment">反映後設認知推理調整</div>
+          </div>
+        </div>
+
+        <!-- Detailed Chronological Event Log Table -->
+        <div class="border-3 border-slate-900 rounded-2xl overflow-hidden">
+          <div class="bg-slate-100 px-4 py-2.5 border-b-3 border-slate-900 flex flex-wrap items-center justify-between gap-2">
+            <span class="font-black text-base text-slate-900" data-zh="詳細歷程時間軸" data-en="Chronological Timeline">詳細歷程時間軸</span>
+            <div class="flex gap-2">
+              <button onclick="exportProcessLogsJSON()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-yellow-300 font-black text-xs sm:text-sm" data-zh="💾 匯出報告" data-en="💾 Export JSON">
+                💾 匯出報告
+              </button>
+              <button onclick="clearProcessLogs()" class="px-3 py-1.5 rounded-xl bg-rose-200 text-slate-950 font-black text-xs sm:text-sm" data-zh="🗑️ 清空" data-en="🗑️ Clear">
+                🗑️ 清空
+              </button>
+            </div>
+          </div>
+          <div class="max-h-64 overflow-y-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead class="bg-slate-200 sticky top-0">
+                <tr>
+                  <th class="p-2.5 border-b-2 border-slate-400 font-black" data-zh="時間" data-en="Time">時間</th>
+                  <th class="p-2.5 border-b-2 border-slate-400 font-black" data-zh="學習區" data-en="Zone">學習區</th>
+                  <th class="p-2.5 border-b-2 border-slate-400 font-black" data-zh="指標類型" data-en="Metric">指標類型</th>
+                  <th class="p-2.5 border-b-2 border-slate-400 font-black" data-zh="詳細行為與診斷" data-en="Details &amp; Diagnosis">詳細行為與診斷</th>
+                </tr>
+              </thead>
+              <tbody id="process-log-tbody" class="divide-y divide-slate-200 font-bold">
+                <tr>
+                  <td colspan="4" class="p-6 text-center text-slate-500">暫無學生操作數據，請先在各學習區進行互動練習。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT: AUDIO, VOICE, SVG ASSETS & GAME ENGINE ==================== -->
+  <script>
+    /**
+     * 0. GLOBAL UI LANGUAGE STATE ('zh' = Traditional Chinese / Cantonese, 'en' = English)
+     */
+    let uiLang = "zh";
+    let currentZoneNum = null;
+
+    function t(zh, en) {
+      return uiLang === "zh" ? zh : en;
+    }
+
+    /**
+     * 1. SOUND & UNIFIED BILINGUAL VOICE ENGINE (Natural Neural Cantonese & English TTS)
+     */
+    const CANTONESE_NUMS = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+    const ENGLISH_NUMS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+    const unifiedVoiceState = {
+      autoPlay: true,
+      confirmMutePending: false,
+      resetTimer: null
+    };
+
+    function updateUnifiedVoiceButtonUI() {
+      const btn = document.getElementById("btn-unified-voice");
+      const icon = document.getElementById("unified-voice-icon");
+      const label = document.getElementById("unified-voice-label");
+      if (!btn || !icon || !label) return;
+
+      btn.classList.remove("bg-yellow-400", "bg-amber-300", "bg-slate-300", "text-slate-950", "text-slate-700");
+      if (!unifiedVoiceState.autoPlay) {
+        btn.classList.add("bg-slate-300", "text-slate-700");
+        icon.textContent = "🔇";
+        label.textContent = t("聲音已關閉（點按播放）", "Muted (Tap to Play)");
+      } else if (unifiedVoiceState.confirmMutePending) {
+        btn.classList.add("bg-amber-300", "text-slate-950");
+        icon.textContent = "🔇";
+        label.textContent = t("再按關閉聲音", "Tap Again to Mute");
+      } else {
+        btn.classList.add("bg-yellow-400", "text-slate-950");
+        icon.textContent = "🔊";
+        label.textContent = t("播放中（點按重聽）", "Playing (Tap to Replay)");
+      }
+    }
+
+    function handleUnifiedVoiceClick() {
+      if (unifiedVoiceState.resetTimer) {
+        clearTimeout(unifiedVoiceState.resetTimer);
+        unifiedVoiceState.resetTimer = null;
+      }
+
+      if (!unifiedVoiceState.autoPlay) {
+        unifiedVoiceState.autoPlay = true;
+        unifiedVoiceState.confirmMutePending = false;
+        updateUnifiedVoiceButtonUI();
+        voiceEngine.replay();
+      } else if (!unifiedVoiceState.confirmMutePending) {
+        voiceEngine.replay();
+        unifiedVoiceState.confirmMutePending = true;
+        updateUnifiedVoiceButtonUI();
+        unifiedVoiceState.resetTimer = setTimeout(() => {
+          unifiedVoiceState.confirmMutePending = false;
+          updateUnifiedVoiceButtonUI();
+        }, 4000);
+      } else {
+        unifiedVoiceState.autoPlay = false;
+        unifiedVoiceState.confirmMutePending = false;
+        try {
+          if (window.speechSynthesis) window.speechSynthesis.cancel();
+        } catch (e) {}
+        updateUnifiedVoiceButtonUI();
+      }
+    }
+
+    class SoundAndVoiceEngine {
+      constructor() {
+        this.ctx = null;
+        this.lastZh = "歡迎回來，店長！請從熱身區開始挑戰吧！";
+        this.lastEn = "Welcome back, Store Manager! Start your challenge from the Warm-up Zone!";
+        this.hkVoice = null;
+        this.enVoice = null;
+        this.initVoices();
+      }
+
+      initVoices() {
+        const load = () => {
+          const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+          const hkVoices = voices.filter(
+            v =>
+              v.lang === "zh-HK" ||
+              v.lang.toLowerCase().includes("hk") ||
+              v.name.includes("Cantonese") ||
+              v.name.includes("粵")
+          );
+
+          // Prioritize modern Neural / Natural Cantonese voices; place legacy robotic voices (Sin-Ji / Compact) last
+          const neuralPatterns = [
+            /Natural/i,
+            /Online/i,
+            /Google/i,
+            /HiuGaai|曉佳/i,
+            /HiuMaan|曉曼/i,
+            /WanLung|雲龍/i,
+            /Enhanced/i,
+            /Premium/i
+          ];
+          const legacyPattern = /Sin-?Ji|Compact/i;
+
+          let bestHkVoice = null;
+          for (const pat of neuralPatterns) {
+            bestHkVoice = hkVoices.find(v => pat.test(v.name) && !legacyPattern.test(v.name));
+            if (bestHkVoice) break;
+          }
+          if (!bestHkVoice) {
+            bestHkVoice =
+              hkVoices.find(v => !legacyPattern.test(v.name)) ||
+              hkVoices[0] ||
+              voices.find(v => /Natural|Online|Google/i.test(v.name) && v.lang.startsWith("zh")) ||
+              voices.find(v => v.lang === "zh-TW") ||
+              voices.find(v => v.lang.startsWith("zh")) ||
+              null;
+          }
+          this.hkVoice = bestHkVoice;
+
+          this.enVoice =
+            voices.find(v => /Natural|Online|Google|Enhanced|Premium/i.test(v.name) && v.lang.startsWith("en")) ||
+            voices.find(v => v.lang === "en-GB") ||
+            voices.find(v => v.lang === "en-US") ||
+            voices.find(v => v.lang.startsWith("en")) ||
+            null;
+        };
+        load();
+        if (window.speechSynthesis && window.speechSynthesis.onvoiceschanged !== undefined) {
+          window.speechSynthesis.onvoiceschanged = load;
+        }
+      }
+
+      ensureAudioContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      playChime(pitchMultiplier = 1) {
+        if (!unifiedVoiceState.autoPlay) return;
+        try {
+          this.ensureAudioContext();
+          if (!this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(523.25 * pitchMultiplier, this.ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(783.99 * pitchMultiplier, this.ctx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.28, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + 0.26);
+        } catch (e) {}
+      }
+
+      playSuccess() {
+        if (!unifiedVoiceState.autoPlay) return;
+        try {
+          this.ensureAudioContext();
+          if (!this.ctx) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "triangle";
+            const start = this.ctx.currentTime + idx * 0.09;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.26, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.3);
+          });
+        } catch (e) {}
+      }
+
+      playGentleWarn() {
+        if (!unifiedVoiceState.autoPlay) return;
+        try {
+          this.ensureAudioContext();
+          if (!this.ctx) return;
+          const notes = [329.63, 261.63];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "sine";
+            const start = this.ctx.currentTime + idx * 0.14;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.22, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.25);
+          });
+        } catch (e) {}
+      }
+
+      speak(zhText, enText = "", rate = 0.98, onEndCallback = null) {
+        this.lastZh = zhText;
+        this.lastEn = enText || zhText;
+        const activeText = uiLang === "zh" ? this.lastZh : this.lastEn;
+
+        if (!unifiedVoiceState.autoPlay) {
+          if (onEndCallback) setTimeout(onEndCallback, 550);
+          return;
+        }
+
+        try {
+          if (!window.speechSynthesis) {
+            if (onEndCallback) setTimeout(onEndCallback, 650);
+            return;
+          }
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(activeText);
+          if (uiLang === "zh") {
+            utter.lang = "zh-HK";
+            if (this.hkVoice) utter.voice = this.hkVoice;
+            // Natural fluent Cantonese speech parameters (0.96 - 1.0 rate, 1.0 pitch)
+            utter.rate = Math.min(Math.max(rate, 0.96), 1.0);
+            utter.pitch = 1.0;
+          } else {
+            utter.lang = "en-US";
+            if (this.enVoice) utter.voice = this.enVoice;
+            utter.rate = rate;
+            utter.pitch = 1.03;
+          }
+          if (onEndCallback) {
+            let called = false;
+            const safeDone = () => {
+              if (!called) {
+                called = true;
+                onEndCallback();
+              }
+            };
+            utter.onend = safeDone;
+            utter.onerror = safeDone;
+          }
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          if (onEndCallback) setTimeout(onEndCallback, 650);
+        }
+      }
+
+      replay() {
+        this.speak(this.lastZh, this.lastEn);
+      }
+    }
+
+    const voiceEngine = new SoundAndVoiceEngine();
+
+    function launchConfetti() {
+      const canvas = document.getElementById("confetti-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ["#DC2626", "#FACC15", "#16A34A", "#2563EB", "#EC4899", "#F97316"];
+      const pieces = Array.from({ length: 75 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 140,
+        w: 8 + Math.random() * 8,
+        h: 10 + Math.random() * 10,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 2 + Math.random() * 4,
+        rot: Math.random() * 360,
+        vRot: (Math.random() - 0.5) * 12,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+
+      let frame = 0;
+      function animate() {
+        frame++;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.42;
+          p.rot += p.vRot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        if (frame < 95) {
+          requestAnimationFrame(animate);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+
+    /**
+     * 1B. THREE-HEART LIVES SYSTEM (❤️❤️❤️) FOR ALL PRACTICE & CHALLENGE ZONES
+     */
+    const heartsState = {
+      warmup_practice: { hearts: 3, revealed: false },
+      shelf_sort: { hearts: 3, revealed: false },
+      how_many: { hearts: 3, revealed: false },
+      customer_order: { hearts: 3, revealed: false },
+      detective: { hearts: 3, revealed: false },
+      compare: { hearts: 3, revealed: false }
+    };
+
+    function renderHeartsUI(activityKey, lostIndex = -1) {
+      const el = document.getElementById(`hearts-${activityKey}`);
+      const record = heartsState[activityKey];
+      if (!el || !record) return;
+      let html = "";
+      for (let i = 0; i < 3; i++) {
+        const isAlive = i < record.hearts;
+        const animCls = i === lostIndex ? "animate-heart-lose inline-block" : "inline-block";
+        html += `<span class="${animCls}">${isAlive ? "❤️" : "🖤"}</span>`;
+      }
+      el.innerHTML = html;
+    }
+
+    function resetHearts(activityKey) {
+      if (!heartsState[activityKey]) return;
+      heartsState[activityKey].hearts = 3;
+      heartsState[activityKey].revealed = false;
+      renderHeartsUI(activityKey, -1);
+    }
+
+    function deductHeart(activityKey) {
+      const record = heartsState[activityKey];
+      if (!record) return { hearts: 0, depleted: true };
+      if (record.hearts > 0) {
+        record.hearts -= 1;
+        renderHeartsUI(activityKey, record.hearts);
+      }
+      const depleted = record.hearts <= 0;
+      if (depleted) {
+        record.revealed = true;
+      }
+      return { hearts: record.hearts, depleted };
+    }
+
+    /**
+     * 2. PROCESS ANALYTICS LOGGER (教師後台日誌)
+     */
+    const processState = {
+      logs: [],
+      sequenceCount: 0,
+      latestSequence: "",
+      duplicateCount: 0,
+      hesitationList: [],
+      selfCorrectionCount: 0
+    };
+
+    function logProcessEvent(zoneZh, zoneEn, metricType, metricZh, metricEn, detailZh, detailEn, flagWarn = false) {
+      const now = new Date();
+      const timeStr = now.toTimeString().slice(0, 8);
+      processState.logs.unshift({
+        time: timeStr,
+        zoneZh,
+        zoneEn,
+        metricType,
+        metricZh,
+        metricEn,
+        detailZh,
+        detailEn,
+        flagWarn
+      });
+      renderProcessLogUI();
+    }
+
+    function renderProcessLogUI() {
+      const badge = document.getElementById("log-badge");
+      if (badge) badge.textContent = String(processState.logs.length);
+
+      const seqCountEl = document.getElementById("kpi-sequence-count");
+      const seqLatestEl = document.getElementById("kpi-sequence-latest");
+      const dupEl = document.getElementById("kpi-duplicate-count");
+      const hesAvgEl = document.getElementById("kpi-hesitation-avg");
+      const hesDiagEl = document.getElementById("kpi-hesitation-diag");
+      const selfCorrEl = document.getElementById("kpi-self-correction");
+
+      if (seqCountEl) seqCountEl.textContent = t(`${processState.sequenceCount} 次`, `${processState.sequenceCount} events`);
+      if (seqLatestEl) {
+        seqLatestEl.textContent = processState.latestSequence || t("尚未有紀錄", "No records yet");
+      }
+      if (dupEl) dupEl.textContent = t(`${processState.duplicateCount} 次`, `${processState.duplicateCount} taps`);
+
+      if (hesAvgEl) {
+        if (processState.hesitationList.length === 0) {
+          hesAvgEl.textContent = t("-- 秒", "-- s");
+        } else {
+          const avg = (
+            processState.hesitationList.reduce((a, b) => a + b, 0) / processState.hesitationList.length
+          ).toFixed(1);
+          const hasSlow = processState.hesitationList.some(v => v > 4.5);
+          hesAvgEl.textContent = t(`${avg} 秒`, `${avg} s`);
+          if (hesDiagEl) {
+            hesDiagEl.textContent = hasSlow
+              ? t("⚠️ 偵測到 >4.5s 疑似停頓重數", "⚠️ >4.5s pause/recount detected")
+              : t("✅ 選卡反應流暢", "✅ Smooth card selection");
+          }
+        }
+      }
+
+      if (selfCorrEl) {
+        selfCorrEl.textContent = t(`${processState.selfCorrectionCount} 次`, `${processState.selfCorrectionCount} edits`);
+      }
+
+      const tbody = document.getElementById("process-log-tbody");
+      if (!tbody) return;
+      if (processState.logs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-slate-500">${t(
+          "暫無學生操作數據，請先在各學習區進行互動練習。",
+          "No process data yet. Interact with any learning zone to begin tracking."
+        )}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = processState.logs
+        .map(item => {
+          const rowClass = item.flagWarn ? "bg-rose-50 text-rose-900" : "bg-white text-slate-800";
+          return `
+            <tr class="${rowClass}">
+              <td class="p-2.5 font-mono text-xs">${item.time}</td>
+              <td class="p-2.5">${t(item.zoneZh, item.zoneEn)}</td>
+              <td class="p-2.5"><span class="px-2 py-0.5 rounded-lg bg-slate-200 text-slate-900 text-xs font-black">${t(item.metricZh, item.metricEn)}</span></td>
+              <td class="p-2.5">${t(item.detailZh, item.detailEn)}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function openTeacherLog() {
+      renderProcessLogUI();
+      document.getElementById("teacher-log-modal").classList.remove("hidden");
+    }
+
+    function closeTeacherLog() {
+      document.getElementById("teacher-log-modal").classList.add("hidden");
+    }
+
+    function exportProcessLogsJSON() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        summary: {
+          sequenceCount: processState.sequenceCount,
+          duplicateCount: processState.duplicateCount,
+          hesitationTimesSec: processState.hesitationList,
+          selfCorrectionCount: processState.selfCorrectionCount
+        },
+        events: processState.logs
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "little_supermarket_process_log.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function clearProcessLogs() {
+      processState.logs = [];
+      processState.sequenceCount = 0;
+      processState.latestSequence = "";
+      processState.duplicateCount = 0;
+      processState.hesitationList = [];
+      processState.selfCorrectionCount = 0;
+      renderProcessLogUI();
+    }
+
+    /**
+     * 3. LANGUAGE & DIFFERENTIATION TOGGLES
+     */
+    let diffGroup = "A"; // "A" = Number + Dots, "B" = Pure Number
+
+    function toggleUILanguage() {
+      uiLang = uiLang === "zh" ? "en" : "zh";
+      document.documentElement.lang = uiLang === "zh" ? "zh-HK" : "en";
+
+      const langBtnLabel = document.getElementById("lang-toggle-label");
+      if (langBtnLabel) langBtnLabel.textContent = uiLang === "zh" ? "English" : "中文";
+
+      document.querySelectorAll("[data-zh][data-en]").forEach(el => {
+        el.textContent = uiLang === "zh" ? el.getAttribute("data-zh") : el.getAttribute("data-en");
+      });
+
+      updateUnifiedVoiceButtonUI();
+      updateDiffLabel();
+      updateZoneBanner();
+      updateGestureAutoPlayButtonUI();
+      updateGesturePracticeModeUI();
+      if (gesturePracticeState.active) {
+        renderGesturePracticePrompt(false);
+      } else {
+        selectGestureNumber(currentGestureNum, false);
+      }
+      renderShelfSortingSlots();
+      renderHowManyCards();
+      updateHowManyUI();
+      updateHowManyHintButtonUI();
+      updateCustomerOrderUI();
+      renderDetectiveCards();
+      updateCompareQuestionBanner();
+      updateCompareNumScaffoldLanguage();
+      renderProcessLogUI();
+
+      voiceEngine.speak(
+        "已切換至中文及廣東話語音提示！",
+        "Switched to English interface and voice guidance!"
+      );
+    }
+
+    function updateDiffLabel() {
+      const lbl = document.getElementById("diff-label");
+      if (!lbl) return;
+      lbl.textContent =
+        diffGroup === "A"
+          ? t("A組：數字＋圓點", "Group A: Num + Dots")
+          : t("B組：純數字卡", "Group B: Pure Numbers");
+    }
+
+    function toggleDifferentiation() {
+      diffGroup = diffGroup === "A" ? "B" : "A";
+      updateDiffLabel();
+      renderShelfSortingSlots();
+      renderHowManyCards();
+      renderDetectiveCards();
+      voiceEngine.speak(
+        diffGroup === "A" ? "已切換至 A 組，數字加圓點提示卡！" : "已切換至 B 組，純數字卡挑戰！",
+        diffGroup === "A" ? "Switched to Group A: Number with dots." : "Switched to Group B: Pure number cards!"
+      );
+    }
+
+    function renderDotsHTML(n, dotColor = "#0F172A") {
+      if (diffGroup !== "A") return "";
+      const topCount = Math.min(n, 5);
+      const bottomCount = Math.max(0, n - 5);
+      let topRow = "";
+      for (let i = 0; i < topCount; i++) {
+        topRow += `<span class="inline-block w-2 h-2 rounded-full" style="background:${dotColor};"></span>`;
+      }
+      let bottomRow = "";
+      for (let j = 0; j < bottomCount; j++) {
+        bottomRow += `<span class="inline-block w-2 h-2 rounded-full" style="background:${dotColor};"></span>`;
+      }
+      return `
+        <div class="inline-flex flex-col items-start gap-0.5 mt-1 mx-auto">
+          <div class="flex items-center justify-start gap-0.5">${topRow}</div>
+          ${bottomCount > 0 ? `<div class="flex items-center justify-start gap-0.5">${bottomRow}</div>` : ""}
+        </div>
+      `;
+    }
+
+    function createColoredDotsRowHTML(n, dotColor = "#DC2626", sizeClass = "w-2.5 h-2.5") {
+      const topCount = Math.min(n, 5);
+      const bottomCount = Math.max(0, n - 5);
+      let topRow = "";
+      for (let i = 0; i < topCount; i++) {
+        topRow += `<span class="inline-block ${sizeClass} rounded-full border border-slate-900" style="background:${dotColor};"></span>`;
+      }
+      let bottomRow = "";
+      if (bottomCount > 0) {
+        for (let j = 0; j < bottomCount; j++) {
+          bottomRow += `<span class="inline-block ${sizeClass} rounded-full border border-slate-900" style="background:${dotColor};"></span>`;
+        }
+      }
+      return `
+        <div class="inline-flex flex-col items-start gap-1 my-1 mx-auto">
+          <div class="flex items-center justify-start gap-1">${topRow}</div>
+          ${bottomCount > 0 ? `<div class="flex items-center justify-start gap-1">${bottomRow}</div>` : ""}
+        </div>
+      `;
+    }
+
+    /**
+     * 4. NAVIGATION: HOME <-> 3 ZONES <-> SUB-ACTIVITIES
+     */
+    function updateZoneBanner() {
+      const banner = document.getElementById("active-zone-banner");
+      if (!banner || !currentZoneNum) return;
+      const map = {
+        1: t("🖐️ 熱身區", "🖐️ Warm-up Zone"),
+        2: t("📓 練習區", "📓 Practice Zone"),
+        3: t("🕵️ 挑戰區", "🕵️ Challenge Zone")
+      };
+      banner.textContent = map[currentZoneNum] || "";
+    }
+
+    function goHome() {
+      stopGestureAutoPlay();
+      if (gesturePracticeState.nextTimer) {
+        clearTimeout(gesturePracticeState.nextTimer);
+        gesturePracticeState.nextTimer = null;
+      }
+      gesturePracticeState.active = false;
+      if (detectiveState.demoInterval) {
+        clearInterval(detectiveState.demoInterval);
+        detectiveState.demoInterval = null;
+      }
+      currentZoneNum = null;
+      document.getElementById("home-screen").classList.remove("hidden");
+      document.getElementById("workspace-topbar").classList.add("hidden");
+      document.getElementById("main-workspace").classList.add("hidden");
+      voiceEngine.speak(
+        "歡迎回來，店長！請從熱身區開始挑戰吧！",
+        "Welcome back, Store Manager! Start your challenge from the Warm-up Zone!"
+      );
+    }
+
+    function enterZone(zoneNum) {
+      currentZoneNum = zoneNum;
+      document.getElementById("home-screen").classList.add("hidden");
+      document.getElementById("workspace-topbar").classList.remove("hidden");
+      document.getElementById("main-workspace").classList.remove("hidden");
+
+      [1, 2, 3].forEach(z => {
+        const sec = document.getElementById(`module-${z}`);
+        if (sec) sec.classList.toggle("hidden", z !== zoneNum);
+      });
+
+      updateZoneBanner();
+      switchSubModule(zoneNum, "a");
+    }
+
+    function switchSubModule(zoneNum, subKey) {
+      stopGestureAutoPlay();
+      if (gesturePracticeState.nextTimer) {
+        clearTimeout(gesturePracticeState.nextTimer);
+        gesturePracticeState.nextTimer = null;
+      }
+      gesturePracticeState.active = false;
+      if (detectiveState.demoInterval) {
+        clearInterval(detectiveState.demoInterval);
+        detectiveState.demoInterval = null;
+      }
+
+      const keys = ["a", "b"];
+      keys.forEach(k => {
+        const panel = document.getElementById(`sub${zoneNum}-${k}`);
+        const btn = document.getElementById(`sub${zoneNum}-${k}-btn`);
+        const isTarget = k === subKey;
+        if (panel) panel.classList.toggle("hidden", !isTarget);
+        if (btn) {
+          btn.classList.remove("bg-red-600", "text-yellow-300", "bg-slate-100", "text-slate-900");
+          if (isTarget) {
+            btn.classList.add("bg-red-600", "text-yellow-300");
+          } else {
+            btn.classList.add("bg-slate-100", "text-slate-900");
+          }
+        }
+      });
+
+      if (zoneNum === 1 && subKey === "a") {
+        updateGesturePracticeModeUI();
+        selectGestureNumber(currentGestureNum || 1, true);
+      } else if (zoneNum === 1 && subKey === "b") {
+        setupShelfSortingRound();
+      } else if (zoneNum === 2 && subKey === "a") {
+        setupHowManyRound();
+      } else if (zoneNum === 2 && subKey === "b") {
+        setupCustomerOrderRound();
+      } else if (zoneNum === 3 && subKey === "a") {
+        loadDetectiveScenario("random");
+      } else if (zoneNum === 3 && subKey === "b") {
+        setCompareMode("objects");
+      }
+    }
+
+    /**
+     * 5. ZONE 1A: 1-10數數熱身操 (Learning Mode + Practice Mode Interactive Quiz with 3 Hearts)
+     */
+    const GESTURE_COLORS = [
+      "#DC2626", "#2563EB", "#16A34A", "#EA580C", "#7C3AED",
+      "#0D9488", "#CA8A04", "#DB2777", "#4338CA", "#B91C1C"
+    ];
+    let currentGestureNum = 1;
+    let gestureAutoState = "idle"; // "idle" | "playing" | "paused"
+    let gestureAutoTimer = null;
+
+    const gesturePracticeState = {
+      active: false,
+      typeSetting: "random", // "random" | "audio" | "number"
+      currentQuestionType: "audio", // "audio" | "number"
+      targetNum: 5,
+      answered: false,
+      nextTimer: null
+    };
+
+    // Single-hand SVG matching attachment (1-5 fingers, warm beige fill, dark outline)
+    function createAttachmentHandSVG(fingers, tx = 0, ty = 0, scale = 1, mirror = false) {
+      const skin = "#E6C7A8";
+      const skinFold = "#D9B38C";
+      const stroke = "#4A3F35";
+      const transform = mirror
+        ? `translate(${tx + 68 * scale}, ${ty}) scale(${-scale}, ${scale})`
+        : `translate(${tx}, ${ty}) scale(${scale})`;
+
+      let s = `<g transform="${transform}">`;
+
+      if (fingers === 5) {
+        s += `<path d="M 19 64 L 7 49 C 4 45, 9 40, 14 44 L 22 54 Z" fill="${skin}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>`;
+        s += `<rect x="20" y="16" width="7.2" height="36" rx="3.6" transform="rotate(-7 23.6 52)" fill="${skin}" stroke="${stroke}" stroke-width="2.3"/>`;
+        s += `<rect x="29" y="12" width="7.4" height="39" rx="3.7" transform="rotate(-2 32.7 51)" fill="${skin}" stroke="${stroke}" stroke-width="2.3"/>`;
+        s += `<rect x="38" y="14" width="7.2" height="37" rx="3.6" transform="rotate(3 41.6 51)" fill="${skin}" stroke="${stroke}" stroke-width="2.3"/>`;
+        s += `<rect x="46.5" y="21" width="6.8" height="31" rx="3.4" transform="rotate(8 49.9 52)" fill="${skin}" stroke="${stroke}" stroke-width="2.3"/>`;
+        s += `<path d="M 19 50 C 19 46, 53 46, 53 50 L 52 76 C 52 86, 20 86, 20 76 Z" fill="${skin}" stroke="${stroke}" stroke-width="2.4"/>`;
+      } else if (fingers === 2) {
+        s += `<rect x="21" y="15" width="7.6" height="39" rx="3.8" transform="rotate(-11 24.8 54)" fill="${skin}" stroke="${stroke}" stroke-width="2.3"/>`;
+        s += `<rect x="33" y="15" width="7.6" height="39" rx="3.8" transform="rotate(10 36.8 54)" fill="${skin}" stroke="${stroke}" stroke-width="2.3"/>`;
+        s += `<rect x="38" y="47" width="7.2" height="12" rx="3.6" fill="${skinFold}" stroke="${stroke}" stroke-width="2.2"/>`;
+        s += `<rect x="45.5" y="49" width="6.8" height="11" rx="3.4" fill="${skinFold}" stroke="${stroke}" stroke-width="2.2"/>`;
+        s += `<path d="M 19 52 C 19 48, 52 48, 52 52 L 51 76 C 51 86, 20 86, 20 76 Z" fill="${skin}" stroke="${stroke}" stroke-width="2.4"/>`;
+        s += `<rect x="18" y="57" width="23" height="9.5" rx="4.7" transform="rotate(-8 29.5 61)" fill="${skinFold}" stroke="${stroke}" stroke-width="2.2"/>`;
+      } else {
+        const fSpecs = [
+          { x: 20, topY: 16, h: 37, open: fingers >= 1 },
+          { x: 28.5, topY: 13, h: 40, open: fingers >= 2 },
+          { x: 37, topY: 15, h: 38, open: fingers >= 3 },
+          { x: 45, topY: 21, h: 32, open: fingers >= 4 }
+        ];
+        fSpecs.forEach(f => {
+          if (f.open) {
+            s += `<rect x="${f.x}" y="${f.topY}" width="7.4" height="${f.h}" rx="3.7" fill="${skin}" stroke="${stroke}" stroke-width="2.3"/>`;
+          } else {
+            s += `<rect x="${f.x}" y="47" width="7.4" height="12" rx="3.7" fill="${skinFold}" stroke="${stroke}" stroke-width="2.2"/>`;
+          }
+        });
+        s += `<path d="M 19 52 C 19 48, 52 48, 52 52 L 51 76 C 51 86, 20 86, 20 76 Z" fill="${skin}" stroke="${stroke}" stroke-width="2.4"/>`;
+        s += `<rect x="18" y="58" width="24" height="9.5" rx="4.7" transform="rotate(-6 30 62)" fill="${skinFold}" stroke="${stroke}" stroke-width="2.2"/>`;
+      }
+
+      s += `</g>`;
+      return s;
+    }
+
+    function createFingerGestureSVG(n) {
+      let handsSVG = "";
+      if (n <= 5) {
+        handsSVG = createAttachmentHandSVG(n, 36, 6, 1.02, false);
+      } else if (n <= 9) {
+        handsSVG =
+          createAttachmentHandSVG(5, 14, 2, 0.88, false) +
+          createAttachmentHandSVG(n - 5, 50, 22, 0.88, true);
+      } else {
+        handsSVG =
+          createAttachmentHandSVG(5, 6, 8, 0.92, false) +
+          createAttachmentHandSVG(5, 70, 8, 0.92, true);
+      }
+      return `<svg viewBox="0 0 140 105" class="w-full h-full overflow-visible">${handsSVG}</svg>`;
+    }
+
+    function initGestureGrid() {
+      const grid = document.getElementById("gesture-grid");
+      if (!grid) return;
+      grid.innerHTML = "";
+      for (let n = 1; n <= 10; n++) {
+        const color = GESTURE_COLORS[n - 1];
+        const card = document.createElement("button");
+        card.id = `gesture-card-${n}`;
+        card.onclick = () => {
+          if (gesturePracticeState.active) {
+            handleGesturePracticeCardClick(n, card);
+            return;
+          }
+          stopGestureAutoPlay();
+          selectGestureNumber(n, true, null, false);
+        };
+        card.className =
+          "btn-tactile bg-white hover:bg-yellow-50 rounded-2xl p-3 flex flex-col items-center justify-between";
+        card.innerHTML = `
+          <div class="w-full h-24">${createFingerGestureSVG(n)}</div>
+          ${createColoredDotsRowHTML(n, color, "w-2.5 h-2.5")}
+          <div id="gesture-card-num-${n}" class="text-3xl font-black mt-0.5" style="color:${color};">${n}</div>
+        `;
+        grid.appendChild(card);
+      }
+      selectGestureNumber(1, false, null, false);
+    }
+
+    function updateGesturePracticeModeUI() {
+      const toggleBtn = document.getElementById("btn-gesture-practice-toggle");
+      const toggleIcon = document.getElementById("gesture-practice-icon");
+      const toggleLbl = document.getElementById("gesture-practice-label");
+      const autoBtn = document.getElementById("btn-gesture-autoplay");
+      const typeBar = document.getElementById("gesture-practice-type-bar");
+      const replayBox = document.getElementById("spotlight-practice-actions");
+      const subtitle = document.getElementById("gesture-warmup-subtitle");
+
+      if (toggleBtn && toggleIcon && toggleLbl) {
+        toggleBtn.classList.remove("bg-amber-400", "bg-sky-300");
+        if (gesturePracticeState.active) {
+          toggleBtn.classList.add("bg-sky-300");
+          toggleIcon.textContent = "📖";
+          toggleLbl.textContent = t("返回學習模式", "Back to Learn Mode");
+        } else {
+          toggleBtn.classList.add("bg-amber-400");
+          toggleIcon.textContent = "🎯";
+          toggleLbl.textContent = t("練習模式", "Practice Mode");
+        }
+      }
+
+      if (autoBtn) autoBtn.classList.toggle("hidden", gesturePracticeState.active);
+      if (typeBar) typeBar.classList.toggle("hidden", !gesturePracticeState.active);
+      if (replayBox) replayBox.classList.toggle("hidden", !gesturePracticeState.active);
+
+      if (subtitle) {
+        subtitle.textContent = gesturePracticeState.active
+          ? t("觀察手勢同埋點算圓點，搵出正確嘅手勢卡！", "Look at the hand gesture and count the dots to find the right card!")
+          : t("撳一下任何一張數字卡，或者按自動順序播放一齊數！", "Tap any number card, or press Auto Play to count together!");
+      }
+
+      for (let n = 1; n <= 10; n++) {
+        const numEl = document.getElementById(`gesture-card-num-${n}`);
+        const cardEl = document.getElementById(`gesture-card-${n}`);
+        if (numEl) {
+          numEl.classList.toggle("hidden", gesturePracticeState.active);
+        }
+        if (cardEl && gesturePracticeState.active) {
+          cardEl.classList.remove("bg-yellow-200", "bg-emerald-200", "bg-emerald-300", "bg-rose-200", "ring-4", "ring-red-600", "ring-emerald-600", "ring-emerald-700");
+          cardEl.classList.add("bg-white");
+        }
+      }
+
+      ["random", "audio", "number"].forEach(typeKey => {
+        const btn = document.getElementById(`prac-type-${typeKey}`);
+        if (!btn) return;
+        const selected = gesturePracticeState.typeSetting === typeKey;
+        btn.classList.toggle("bg-red-600", selected);
+        btn.classList.toggle("text-yellow-300", selected);
+        btn.classList.toggle("bg-white", !selected);
+        btn.classList.toggle("text-slate-900", !selected);
+      });
+    }
+
+    function setGesturePracticeType(typeKey) {
+      gesturePracticeState.typeSetting = typeKey;
+      updateGesturePracticeModeUI();
+      if (gesturePracticeState.active) {
+        startNextGesturePracticeQuestion();
+      }
+    }
+
+    function toggleGesturePracticeMode() {
+      stopGestureAutoPlay();
+      if (gesturePracticeState.nextTimer) {
+        clearTimeout(gesturePracticeState.nextTimer);
+        gesturePracticeState.nextTimer = null;
+      }
+
+      gesturePracticeState.active = !gesturePracticeState.active;
+      updateGesturePracticeModeUI();
+
+      if (gesturePracticeState.active) {
+        startNextGesturePracticeQuestion();
+      } else {
+        selectGestureNumber(currentGestureNum || 1, true);
+      }
+    }
+
+    function startNextGesturePracticeQuestion() {
+      if (!gesturePracticeState.active) return;
+      if (gesturePracticeState.nextTimer) {
+        clearTimeout(gesturePracticeState.nextTimer);
+        gesturePracticeState.nextTimer = null;
+      }
+
+      resetHearts("warmup_practice");
+      gesturePracticeState.answered = false;
+      let nextNum = Math.floor(Math.random() * 10) + 1;
+      if (nextNum === gesturePracticeState.targetNum) {
+        nextNum = (nextNum % 10) + 1;
+      }
+      gesturePracticeState.targetNum = nextNum;
+
+      if (gesturePracticeState.typeSetting === "random") {
+        gesturePracticeState.currentQuestionType = Math.random() < 0.5 ? "audio" : "number";
+      } else {
+        gesturePracticeState.currentQuestionType = gesturePracticeState.typeSetting;
+      }
+
+      for (let i = 1; i <= 10; i++) {
+        const card = document.getElementById(`gesture-card-${i}`);
+        const numEl = document.getElementById(`gesture-card-num-${i}`);
+        if (numEl) numEl.classList.add("hidden");
+        if (card) {
+          card.classList.remove("bg-yellow-200", "bg-emerald-200", "bg-emerald-300", "bg-rose-200", "ring-4", "ring-red-600", "ring-emerald-600", "ring-emerald-700");
+          card.classList.add("bg-white");
+        }
+      }
+
+      renderGesturePracticePrompt(true);
+    }
+
+    function renderGesturePracticePrompt(shouldSpeak = true) {
+      const target = gesturePracticeState.targetNum;
+      const qType = gesturePracticeState.currentQuestionType;
+      const color = GESTURE_COLORS[target - 1];
+      const spotSvg = document.getElementById("spotlight-svg");
+      const spotTitle = document.getElementById("spotlight-title");
+      const spotDots = document.getElementById("spotlight-dots");
+      const spotDesc = document.getElementById("spotlight-desc");
+
+      if (spotDots) spotDots.innerHTML = "";
+
+      if (qType === "audio") {
+        if (spotSvg) {
+          spotSvg.innerHTML = `<div class="text-6xl sm:text-7xl animate-bounce">🔊</div>`;
+        }
+        if (spotTitle) {
+          spotTitle.style.color = "#DC2626";
+          spotTitle.textContent = t("🎧 聽語音選卡", "🎧 Listen & Pick Card");
+        }
+        if (spotDesc) {
+          spotDesc.textContent = t("請細心聽語音，搵出對應嘅手勢卡！", "Listen carefully and find the matching hand card!");
+        }
+        if (shouldSpeak) {
+          voiceEngine.speak(
+            `請找出數字 ${target} 嘅手勢卡！`,
+            `Please find the card for number ${target}!`
+          );
+        }
+      } else {
+        if (spotSvg) {
+          spotSvg.innerHTML = `<span class="text-7xl sm:text-8xl font-black" style="color:${color};">${target}</span>`;
+        }
+        if (spotTitle) {
+          spotTitle.style.color = color;
+          spotTitle.textContent = t("🔢 看數字選卡", "🔢 See Number & Pick Card");
+        }
+        if (spotDesc) {
+          spotDesc.textContent = t(`請找出數字 ${target} 的手勢卡`, `Find the hand gesture card for ${target}`);
+        }
+        if (shouldSpeak) {
+          voiceEngine.speak(
+            `請找出數字 ${target} 嘅手勢卡！`,
+            `Please find the hand gesture card for number ${target}!`
+          );
+        }
+      }
+    }
+
+    function replayGesturePracticePrompt() {
+      if (!gesturePracticeState.active) return;
+      const target = gesturePracticeState.targetNum;
+      voiceEngine.speak(
+        `請找出數字 ${target} 嘅手勢卡！`,
+        `Please find the hand gesture card for number ${target}!`
+      );
+    }
+
+    function handleGesturePracticeCardClick(pickedNum, cardEl) {
+      if (!gesturePracticeState.active || gesturePracticeState.answered || heartsState.warmup_practice.revealed) return;
+      const target = gesturePracticeState.targetNum;
+
+      if (pickedNum === target) {
+        gesturePracticeState.answered = true;
+        const color = GESTURE_COLORS[target - 1];
+
+        const numEl = document.getElementById(`gesture-card-num-${target}`);
+        if (numEl) numEl.classList.remove("hidden");
+        if (cardEl) {
+          cardEl.classList.remove("bg-white");
+          cardEl.classList.add("bg-emerald-200", "ring-4", "ring-emerald-600", "animate-pop-in");
+        }
+
+        const spotSvg = document.getElementById("spotlight-svg");
+        const spotTitle = document.getElementById("spotlight-title");
+        const spotDots = document.getElementById("spotlight-dots");
+        const spotDesc = document.getElementById("spotlight-desc");
+        if (spotSvg) spotSvg.innerHTML = createFingerGestureSVG(target);
+        if (spotTitle) {
+          spotTitle.style.color = color;
+          spotTitle.textContent = t(`🎉 答啱啦！數字 ${target}`, `🎉 Correct! Number ${target}`);
+        }
+        if (spotDots) spotDots.innerHTML = createColoredDotsRowHTML(target, color, "w-3.5 h-3.5");
+        if (spotDesc) {
+          spotDesc.textContent = t(`舉起 ${target} 隻手指`, `Raise ${target} finger${target > 1 ? "s" : ""}`);
+        }
+
+        voiceEngine.playSuccess();
+        logProcessEvent(
+          "熱身區",
+          "Warm-up Zone",
+          "sequence",
+          "熱身操練習模式",
+          "Warm-up Practice Quiz",
+          `成功配對數字 ${target} 手勢卡（題型：${gesturePracticeState.currentQuestionType}）`,
+          `Matched number ${target} gesture card (mode: ${gesturePracticeState.currentQuestionType})`
+        );
+        voiceEngine.speak(
+          `太棒啦！呢張就係數字 ${target}，你真係好犀利呀！`,
+          `Awesome! That is number ${target}!`
+        );
+
+        gesturePracticeState.nextTimer = setTimeout(() => {
+          startNextGesturePracticeQuestion();
+        }, 1850);
+      } else {
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("warmup_practice");
+
+        if (!depleted) {
+          // Stage 1 & 2 (2 or 1 heart left): Only give hint, NEVER reveal the target number!
+          voiceEngine.playGentleWarn();
+          if (cardEl) {
+            cardEl.classList.remove("bg-white", "animate-gentle-shake");
+            cardEl.classList.add("bg-rose-200", "animate-gentle-shake");
+            setTimeout(() => {
+              if (!gesturePracticeState.answered && !heartsState.warmup_practice.revealed) {
+                cardEl.classList.remove("bg-rose-200", "animate-gentle-shake");
+                cardEl.classList.add("bg-white");
+              }
+            }, 650);
+          }
+          voiceEngine.speak(
+            `呢張唔係喔，仲有 ${hearts} 顆愛心！再數一數卡片上面有幾多粒圓點同埋手指，再試一次啦！`,
+            `Not quite, ${hearts} heart${hearts > 1 ? "s" : ""} left! Count the dots and fingers on the cards and try again!`
+          );
+        } else {
+          // Stage 3 (0 hearts left): Reveal & demonstrate correct answer!
+          gesturePracticeState.answered = true;
+          const color = GESTURE_COLORS[target - 1];
+          const rightCard = document.getElementById(`gesture-card-${target}`);
+          const rightNumEl = document.getElementById(`gesture-card-num-${target}`);
+          if (rightNumEl) rightNumEl.classList.remove("hidden");
+          if (rightCard) {
+            rightCard.classList.remove("bg-white");
+            rightCard.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+          }
+
+          const spotSvg = document.getElementById("spotlight-svg");
+          const spotTitle = document.getElementById("spotlight-title");
+          const spotDots = document.getElementById("spotlight-dots");
+          const spotDesc = document.getElementById("spotlight-desc");
+          if (spotSvg) spotSvg.innerHTML = createFingerGestureSVG(target);
+          if (spotTitle) {
+            spotTitle.style.color = color;
+            spotTitle.textContent = t(`💡 正確答案：數字 ${target}`, `💡 Correct Answer: Number ${target}`);
+          }
+          if (spotDots) spotDots.innerHTML = createColoredDotsRowHTML(target, color, "w-3.5 h-3.5");
+          if (spotDesc) {
+            spotDesc.textContent = t(`舉起 ${target} 隻手指`, `Raise ${target} finger${target > 1 ? "s" : ""}`);
+          }
+
+          voiceEngine.playGentleWarn();
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！正確答案就係數字 ${target}，舉起 ${target} 隻手指！`,
+            `No more hearts left, that's okay! Let's look at the correct answer: number ${target}, raise ${target} finger${target > 1 ? "s" : ""}!`
+          );
+
+          gesturePracticeState.nextTimer = setTimeout(() => {
+            startNextGesturePracticeQuestion();
+          }, 2800);
+        }
+      }
+    }
+
+    function selectGestureNumber(n, shouldSpeak = true, onVoiceEnd = null, isAutoPlay = false) {
+      if (gesturePracticeState.active) return;
+      currentGestureNum = n;
+      const color = GESTURE_COLORS[n - 1];
+
+      for (let i = 1; i <= 10; i++) {
+        const el = document.getElementById(`gesture-card-${i}`);
+        if (!el) continue;
+        if (i === n) {
+          el.classList.add("bg-yellow-200", "ring-4", "ring-red-600");
+          el.classList.remove("bg-white");
+        } else {
+          el.classList.remove("bg-yellow-200", "ring-4", "ring-red-600");
+          el.classList.add("bg-white");
+        }
+      }
+
+      const spotSvg = document.getElementById("spotlight-svg");
+      const spotTitle = document.getElementById("spotlight-title");
+      const spotDots = document.getElementById("spotlight-dots");
+      const spotDesc = document.getElementById("spotlight-desc");
+      if (spotSvg) spotSvg.innerHTML = createFingerGestureSVG(n);
+      if (spotTitle) {
+        spotTitle.style.color = color;
+        spotTitle.textContent = t(`數字 ${n}`, `Number ${n}`);
+      }
+      if (spotDots) {
+        spotDots.innerHTML = createColoredDotsRowHTML(n, color, "w-3.5 h-3.5");
+      }
+      if (spotDesc) {
+        spotDesc.className = "text-xl sm:text-3xl font-black text-slate-950";
+        spotDesc.textContent = t(
+          `舉起 ${n} 隻手指`,
+          `Raise ${n} finger${n > 1 ? "s" : ""}`
+        );
+      }
+
+      if (shouldSpeak) {
+        voiceEngine.playChime(0.9 + n * 0.04);
+        processState.sequenceCount++;
+        processState.latestSequence = t(`熱身操手勢：${n}`, `Warm-up Gesture: ${n}`);
+        logProcessEvent(
+          "熱身區",
+          "Warm-up Zone",
+          "sequence",
+          "數數熱身操",
+          "Counting Warm-up",
+          `點數數字 ${n} 手勢`,
+          `Counted number ${n} gesture`
+        );
+        const speechZh = isAutoPlay ? `數字 ${n}` : `數字 ${n}，舉起 ${n} 隻手指！`;
+        const speechEn = isAutoPlay
+          ? `Number ${n}`
+          : `Number ${n}, raise ${n} finger${n > 1 ? "s" : ""}!`;
+        voiceEngine.speak(speechZh, speechEn, 0.98, onVoiceEnd);
+      } else if (onVoiceEnd) {
+        onVoiceEnd();
+      }
+    }
+
+    function updateGestureAutoPlayButtonUI() {
+      const btn = document.getElementById("btn-gesture-autoplay");
+      const icon = document.getElementById("gesture-autoplay-icon");
+      const lbl = document.getElementById("gesture-autoplay-label");
+      if (!btn || !icon || !lbl) return;
+
+      btn.classList.remove("bg-emerald-400", "bg-amber-300", "bg-sky-300");
+      if (gestureAutoState === "playing") {
+        btn.classList.add("bg-amber-300");
+        icon.textContent = "⏸️";
+        lbl.textContent = t("暫停播放", "Pause");
+      } else if (gestureAutoState === "paused") {
+        btn.classList.add("bg-sky-300");
+        icon.textContent = "▶️";
+        lbl.textContent = t("繼續播放", "Resume");
+      } else {
+        btn.classList.add("bg-emerald-400");
+        icon.textContent = "▶️";
+        lbl.textContent = t("自動順序播 1–10", "Auto Play 1–10");
+      }
+    }
+
+    function stopGestureAutoPlay() {
+      if (gestureAutoTimer) {
+        clearTimeout(gestureAutoTimer);
+        gestureAutoTimer = null;
+      }
+      gestureAutoState = "idle";
+      updateGestureAutoPlayButtonUI();
+    }
+
+    function runGestureAutoStep(num) {
+      if (gestureAutoState !== "playing") return;
+
+      let advanced = false;
+      const scheduleNext = () => {
+        if (advanced || gestureAutoState !== "playing") return;
+        advanced = true;
+        if (gestureAutoTimer) clearTimeout(gestureAutoTimer);
+
+        if (num >= 10) {
+          gestureAutoState = "idle";
+          updateGestureAutoPlayButtonUI();
+          voiceEngine.playSuccess();
+          return;
+        }
+        gestureAutoTimer = setTimeout(() => {
+          if (gestureAutoState === "playing") {
+            runGestureAutoStep(num + 1);
+          }
+        }, 650);
+      };
+
+      selectGestureNumber(num, true, scheduleNext, true);
+      gestureAutoTimer = setTimeout(scheduleNext, 1900);
+    }
+
+    function toggleGestureAutoPlay() {
+      if (gestureAutoState === "playing") {
+        if (gestureAutoTimer) {
+          clearTimeout(gestureAutoTimer);
+          gestureAutoTimer = null;
+        }
+        try {
+          if (window.speechSynthesis) window.speechSynthesis.cancel();
+        } catch (e) {}
+        gestureAutoState = "paused";
+        updateGestureAutoPlayButtonUI();
+      } else if (gestureAutoState === "paused") {
+        gestureAutoState = "playing";
+        updateGestureAutoPlayButtonUI();
+        const nextNum = currentGestureNum < 10 ? currentGestureNum + 1 : 1;
+        runGestureAutoStep(nextNum);
+      } else {
+        gestureAutoState = "playing";
+        updateGestureAutoPlayButtonUI();
+        runGestureAutoStep(1);
+      }
+    }
+
+    /**
+     * 6. ZONE 1B: 貨架整理 (Arrange Same-Color Items Left-to-Right by Number via Dragging + Drag Trail + 3 Hearts)
+     */
+    const SUPERMARKET_PRODUCTS = [
+      { id: "milk", icon: "🥛", zh: "鮮奶", en: "Milk", cardBg: "bg-sky-100", badgeBg: "bg-blue-700" },
+      { id: "apple", icon: "🍎", zh: "蘋果", en: "Apples", cardBg: "bg-red-100", badgeBg: "bg-red-600" },
+      { id: "bread", icon: "🍞", zh: "方包", en: "Bread", cardBg: "bg-amber-100", badgeBg: "bg-amber-700" },
+      { id: "juice", icon: "🧃", zh: "橙汁", en: "Orange Juice", cardBg: "bg-orange-100", badgeBg: "bg-orange-600" }
+    ];
+
+    const sortShelfState = {
+      product: SUPERMARKET_PRODUCTS[0],
+      slots: [],
+      completed: false,
+      checkedWrong: false
+    };
+
+    function getSortInstructionHTML() {
+      if (uiLang === "zh") {
+        return `請按照商品上的數字，從<span class="text-2xl sm:text-3xl font-black text-blue-700 mx-1 underline">左</span>到<span class="text-2xl sm:text-3xl font-black text-emerald-700 mx-1 underline">右</span>由<span class="text-2xl sm:text-3xl font-black text-purple-700 mx-1 underline">小</span>到<span class="text-2xl sm:text-3xl font-black text-red-600 mx-1 underline">大</span>排列！`;
+      }
+      return `Arrange the products from <span class="text-2xl sm:text-3xl font-black text-blue-700 mx-1 underline">LEFT</span> to <span class="text-2xl sm:text-3xl font-black text-emerald-700 mx-1 underline">RIGHT</span> from <span class="text-2xl sm:text-3xl font-black text-purple-700 mx-1 underline">SMALL</span> to <span class="text-2xl sm:text-3xl font-black text-red-600 mx-1 underline">LARGE</span>!`;
+    }
+
+    function shuffleNonSortedArray(n) {
+      const arr = Array.from({ length: n }, (_, i) => i + 1);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      if (arr.every((v, idx) => v === idx + 1) && n > 1) {
+        [arr[0], arr[1]] = [arr[1], arr[0]];
+      }
+      return arr;
+    }
+
+    function setupShelfSortingRound() {
+      resetHearts("shelf_sort");
+      const countSel = document.getElementById("sort-count-select");
+      const count = countSel ? parseInt(countSel.value, 10) || 5 : 5;
+      sortShelfState.product =
+        SUPERMARKET_PRODUCTS[Math.floor(Math.random() * SUPERMARKET_PRODUCTS.length)];
+      sortShelfState.slots = shuffleNonSortedArray(count);
+      sortShelfState.completed = false;
+      sortShelfState.checkedWrong = false;
+
+      const refCard = document.getElementById("sort-item-reference-card");
+      if (refCard) refCard.classList.add("hidden");
+
+      const banner = document.getElementById("sort-status-banner");
+      if (banner) {
+        banner.className =
+          "p-4 rounded-2xl bg-yellow-100 border-3 border-slate-900 text-center font-black text-base sm:text-xl text-slate-900";
+        banner.innerHTML = getSortInstructionHTML();
+      }
+
+      renderShelfSortingSlots();
+      voiceEngine.speak(
+        `請拖動貨架上嘅${sortShelfState.product.zh}，按照商品上面嘅數字，從左到右由小到大排整齊，排好之後按核對掣！`,
+        `Drag the ${sortShelfState.product.en} on the shelf to arrange them from left to right from small to large, then press Check!`
+      );
+    }
+
+    function swapSortSlots(idxA, idxB) {
+      if (idxA === idxB || idxA < 0 || idxB < 0) return;
+      [sortShelfState.slots[idxA], sortShelfState.slots[idxB]] = [
+        sortShelfState.slots[idxB],
+        sortShelfState.slots[idxA]
+      ];
+      voiceEngine.playChime(1.05);
+
+      processState.sequenceCount++;
+      processState.latestSequence = sortShelfState.slots.join(" - ");
+      logProcessEvent(
+        "熱身區",
+        "Warm-up Zone",
+        "sequence",
+        "貨架整理排序",
+        "Shelf Sorting",
+        `拖動調整商品位置：${sortShelfState.slots.join(" → ")}`,
+        `Dragged shelf items: ${sortShelfState.slots.join(" -> ")}`
+      );
+
+      renderShelfSortingSlots();
+    }
+
+    function verifyShelfSorting() {
+      if (sortShelfState.completed || heartsState.shelf_sort.revealed) return;
+      const isSorted = sortShelfState.slots.every((val, idx) => val === idx + 1);
+      const banner = document.getElementById("sort-status-banner");
+
+      if (isSorted) {
+        sortShelfState.completed = true;
+        sortShelfState.checkedWrong = false;
+        const refCard = document.getElementById("sort-item-reference-card");
+        if (refCard) refCard.classList.add("hidden");
+
+        voiceEngine.playSuccess();
+        launchConfetti();
+        renderShelfSortingSlots();
+
+        if (banner) {
+          banner.className =
+            "p-4 rounded-2xl bg-emerald-300 border-3 border-slate-900 text-center font-black text-lg sm:text-2xl text-slate-950 animate-pop-in";
+          banner.textContent = t(
+            `🎉 太棒啦！${sortShelfState.slots.join(" → ")} 從左到右排得非常整齊！`,
+            `🎉 Awesome! ${sortShelfState.slots.join(" -> ")} is sorted left to right!`
+          );
+        }
+        voiceEngine.speak(
+          `太棒啦！所有${sortShelfState.product.zh}都按照數字從左到右排整齊啦！`,
+          `Great job! All ${sortShelfState.product.en} are sorted from left to right!`
+        );
+      } else {
+        sortShelfState.checkedWrong = true;
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("shelf_sort");
+        voiceEngine.playGentleWarn();
+
+        if (!depleted) {
+          // Stage 1 & 2 (2 or 1 heart left): Only give hint, do NOT reveal answer
+          if (banner) {
+            banner.className =
+              "p-4 rounded-2xl bg-rose-200 border-3 border-slate-900 text-center font-black text-base sm:text-xl text-rose-950 animate-gentle-shake";
+            banner.textContent = t(
+              `💡 排列仲差少少喔（仲有 ${hearts} 顆愛心）！你可以點擊任何一件商品，睇下數字卡再排過！`,
+              `💡 Not quite in order yet (${hearts} heart${hearts > 1 ? "s" : ""} left)! Tap any product to view its number card and try again!`
+            );
+          }
+          voiceEngine.speak(
+            `排列仲差少少喔，仲有 ${hearts} 顆愛心！你可以點擊任何一件商品，睇下下面跳出嘅數字卡再排過啦！`,
+            `Not quite in order yet, ${hearts} heart${hearts > 1 ? "s" : ""} left! Tap any product on the shelf to see its number card and try again!`
+          );
+        } else {
+          // Stage 3 (0 hearts left): Auto-sort & reveal correct order!
+          sortShelfState.slots.sort((a, b) => a - b);
+          sortShelfState.completed = true;
+          const refCard = document.getElementById("sort-item-reference-card");
+          if (refCard) refCard.classList.add("hidden");
+          renderShelfSortingSlots();
+
+          if (banner) {
+            banner.className =
+              "p-4 rounded-2xl bg-amber-200 border-3 border-slate-900 text-center font-black text-base sm:text-xl text-slate-950 animate-pop-in";
+            banner.textContent = t(
+              `💡 愛心用完啦！正確排列係：${sortShelfState.slots.join(" → ")}，請按「🎲 換一批商品」繼續練習！`,
+              `💡 Out of hearts! Correct order: ${sortShelfState.slots.join(" -> ")}. Tap 'New Products' to continue!`
+            );
+          }
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！從左到右由小到大應該排成 ${sortShelfState.slots.join("、")}，請按「換一批商品」繼續練習啦！`,
+            `No more hearts left, that's okay! Let's look at the correct order from small to large: ${sortShelfState.slots.join(", ")}. Tap New Products to continue!`
+          );
+        }
+      }
+    }
+
+    function showSortItemReferenceCard(numVal) {
+      const refCard = document.getElementById("sort-item-reference-card");
+      const refGesture = document.getElementById("sort-ref-gesture");
+      const refTitle = document.getElementById("sort-ref-title");
+      const refDots = document.getElementById("sort-ref-dots");
+      if (!refCard || !refGesture || !refTitle || !refDots) return;
+
+      const color = GESTURE_COLORS[(numVal - 1) % GESTURE_COLORS.length];
+      refGesture.innerHTML = createFingerGestureSVG(numVal);
+      refTitle.style.color = color;
+      refTitle.textContent = t(`數字 ${numVal}`, `Number ${numVal}`);
+      refDots.innerHTML = createColoredDotsRowHTML(numVal, color, "w-3.5 h-3.5");
+
+      refCard.classList.remove("hidden");
+      voiceEngine.playChime(0.95 + numVal * 0.035);
+      voiceEngine.speak(`數字 ${numVal}`, `Number ${numVal}`);
+    }
+
+    function renderShelfSortingSlots() {
+      const container = document.getElementById("shelf-sorting-slots");
+      if (!container) return;
+      container.innerHTML = "";
+      const prod = sortShelfState.product;
+      const count = sortShelfState.slots.length;
+      container.className =
+        count > 5
+          ? "grid grid-cols-5 sm:grid-cols-10 gap-2 sm:gap-2.5 min-h-[155px] p-3 bg-white/90 rounded-2xl border-3 border-slate-900"
+          : "grid grid-cols-5 gap-3 sm:gap-4 min-h-[155px] p-3 bg-white/90 rounded-2xl border-3 border-slate-900";
+
+      sortShelfState.slots.forEach((numVal, idx) => {
+        const slotEl = document.createElement("div");
+        slotEl.dataset.slotIdx = String(idx);
+        const isCorrectPos = sortShelfState.completed;
+        const dotColor = GESTURE_COLORS[(numVal - 1) % GESTURE_COLORS.length];
+
+        slotEl.className = `draggable-item btn-tactile rounded-2xl p-2.5 flex flex-col items-center justify-center min-h-[130px] relative ${
+          isCorrectPos ? "bg-emerald-200" : prod.cardBg
+        }`;
+
+        const dotsBlock =
+          diffGroup === "A" ? createColoredDotsRowHTML(numVal, dotColor, "w-2 h-2") : "";
+
+        slotEl.innerHTML = `
+          <span class="text-3xl sm:text-4xl mb-1 pointer-events-none">${prod.icon}</span>
+          <span class="px-3 py-0.5 rounded-xl ${prod.badgeBg} text-white border-2 border-slate-900 font-black text-lg sm:text-xl pointer-events-none shadow">
+            ${numVal}
+          </span>
+          <div class="pointer-events-none">${dotsBlock}</div>
+        `;
+
+        makeElementDraggable(slotEl, {
+          enableTrail: true,
+          onTap: () => {
+            showSortItemReferenceCard(numVal);
+          },
+          onDragMove: (x, y) => {
+            if (sortShelfState.completed) return;
+            const slotNodes = Array.from(container.children);
+            slotNodes.forEach((node, tIdx) => {
+              if (tIdx === idx) {
+                node.classList.remove("ring-4", "ring-red-500", "bg-yellow-200", "scale-105");
+                return;
+              }
+              const rect = node.getBoundingClientRect();
+              const isHover = isPointInsideRect(x, y, rect, 12);
+              node.classList.toggle("ring-4", isHover);
+              node.classList.toggle("ring-red-500", isHover);
+              node.classList.toggle("bg-yellow-200", isHover);
+              node.classList.toggle("scale-105", isHover);
+            });
+          },
+          onDragEnd: () => {
+            const slotNodes = Array.from(container.children);
+            slotNodes.forEach(node => {
+              node.classList.remove("ring-4", "ring-red-500", "bg-yellow-200", "scale-105");
+            });
+          },
+          onDrop: (_, x, y) => {
+            if (sortShelfState.completed) return;
+            const slotNodes = Array.from(container.children);
+            for (let targetIdx = 0; targetIdx < slotNodes.length; targetIdx++) {
+              if (targetIdx === idx) continue;
+              const rect = slotNodes[targetIdx].getBoundingClientRect();
+              if (isPointInsideRect(x, y, rect, 16)) {
+                swapSortSlots(idx, targetIdx);
+                return;
+              }
+            }
+          }
+        });
+
+        container.appendChild(slotEl);
+      });
+    }
+
+    /**
+     * 7. UNIVERSAL TOUCH & MOUSE POINTER DRAG HELPER (Single unified global window controller + Drag Trail)
+     */
+    const TRAIL_PALETTE = ["#DC2626", "#FACC15", "#2563EB", "#16A34A", "#EC4899", "#F97316"];
+
+    function spawnDragTrailDot(x, y, colorIdx) {
+      const dot = document.createElement("div");
+      const color = TRAIL_PALETTE[colorIdx % TRAIL_PALETTE.length];
+      dot.className = "drag-trail-dot";
+      dot.style.width = "22px";
+      dot.style.height = "22px";
+      dot.style.left = `${x}px`;
+      dot.style.top = `${y}px`;
+      dot.style.backgroundColor = color;
+      dot.style.boxShadow = `0 0 10px ${color}`;
+      dot.style.border = "2px solid #FFFFFF";
+      document.body.appendChild(dot);
+
+      requestAnimationFrame(() => {
+        dot.style.transform = "translate(-50%, -50%) scale(0.15)";
+        dot.style.opacity = "0";
+      });
+
+      setTimeout(() => {
+        if (dot.parentNode) dot.remove();
+      }, 360);
+    }
+
+    function makeElementDraggable(el, { onTap, onDrop, onDragMove, onDragEnd, enableTrail = false }) {
+      let startX = 0;
+      let startY = 0;
+      let lastTrailX = 0;
+      let lastTrailY = 0;
+      let trailStep = 0;
+      let moved = false;
+      let proxy = null;
+      let activePointerId = null;
+
+      const handleMove = e => {
+        if (!proxy || e.pointerId !== activePointerId) return;
+        e.preventDefault();
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) {
+          moved = true;
+        }
+        proxy.style.left = `${e.clientX}px`;
+        proxy.style.top = `${e.clientY}px`;
+
+        if (enableTrail && moved && Math.hypot(e.clientX - lastTrailX, e.clientY - lastTrailY) >= 14) {
+          lastTrailX = e.clientX;
+          lastTrailY = e.clientY;
+          spawnDragTrailDot(e.clientX, e.clientY, trailStep++);
+        }
+
+        if (moved && onDragMove) {
+          onDragMove(e.clientX, e.clientY);
+        }
+      };
+
+      const finish = e => {
+        if (!proxy || e.pointerId !== activePointerId) return;
+        window.removeEventListener("pointermove", handleMove);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+
+        proxy.remove();
+        proxy = null;
+        activePointerId = null;
+        el.style.opacity = "1";
+        el.classList.remove("border-dashed");
+
+        if (onDragEnd) onDragEnd();
+
+        if (!moved) {
+          if (onTap) onTap(el);
+        } else if (onDrop) {
+          onDrop(el, e.clientX, e.clientY);
+        }
+      };
+
+      el.addEventListener("pointerdown", e => {
+        if (el.dataset.locked === "true" || proxy) return;
+        e.preventDefault();
+        activePointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        lastTrailX = e.clientX;
+        lastTrailY = e.clientY;
+        trailStep = 0;
+        moved = false;
+
+        proxy = el.cloneNode(true);
+        proxy.classList.remove("opacity-30", "opacity-35");
+        proxy.classList.add("drag-proxy");
+        proxy.style.opacity = "0.95";
+        proxy.style.backgroundColor = "#FEF08A";
+        proxy.style.border = "4px solid #DC2626";
+        proxy.style.borderRadius = "1rem";
+        proxy.style.boxShadow = "0 18px 30px rgba(15, 23, 42, 0.35)";
+        proxy.style.display = "flex";
+        proxy.style.flexDirection = "column";
+        proxy.style.alignItems = "center";
+        proxy.style.justifyContent = "center";
+        proxy.style.width = `${Math.max(el.offsetWidth, 72)}px`;
+        proxy.style.height = `${Math.max(el.offsetHeight, 72)}px`;
+        proxy.style.left = `${e.clientX}px`;
+        proxy.style.top = `${e.clientY}px`;
+        document.body.appendChild(proxy);
+
+        el.style.opacity = "0.32";
+        el.classList.add("border-dashed");
+
+        window.addEventListener("pointermove", handleMove, { passive: false });
+        window.addEventListener("pointerup", finish);
+        window.addEventListener("pointercancel", finish);
+      });
+    }
+
+    function isPointInsideRect(x, y, rect, pad = 16) {
+      return (
+        x >= rect.left - pad &&
+        x <= rect.right + pad &&
+        y >= rect.top - pad &&
+        y <= rect.bottom + pad
+      );
+    }
+
+    /**
+     * 8. ZONE 2A: 物品有幾多 (Pure Stamp Counting + Hint Toggle + Number Cards After Stamping + 3 Hearts)
+     */
+    const howManyState = {
+      product: SUPERMARKET_PRODUCTS[2],
+      targetCount: 6,
+      stampedMap: new Map(),
+      showHintNumbers: false,
+      allStampedAt: null,
+      answeredCorrectly: false
+    };
+
+    function setupHowManyRound() {
+      resetHearts("how_many");
+      howManyState.product =
+        SUPERMARKET_PRODUCTS[Math.floor(Math.random() * SUPERMARKET_PRODUCTS.length)];
+      howManyState.targetCount = Math.floor(Math.random() * 10) + 1;
+      howManyState.stampedMap = new Map();
+      howManyState.showHintNumbers = false;
+      howManyState.allStampedAt = null;
+      howManyState.answeredCorrectly = false;
+
+      updateHowManyHintButtonUI();
+
+      const resBadge = document.getElementById("howmany-result-badge");
+      if (resBadge) {
+        resBadge.className =
+          "px-3 py-1 rounded-xl bg-white border-2 border-slate-900 font-black text-sm text-slate-800";
+        resBadge.textContent = t("請撳出正確數字卡", "Tap the right number card");
+      }
+
+      const cardsPanel = document.getElementById("howmany-cards-panel");
+      if (cardsPanel) cardsPanel.classList.add("hidden");
+
+      const grid = document.getElementById("howmany-shelf-grid");
+      grid.innerHTML = "";
+
+      for (let i = 1; i <= howManyState.targetCount; i++) {
+        const cell = document.createElement("button");
+        cell.id = `howmany-item-${i}`;
+        cell.onclick = () => handleHowManyItemStamp(i, cell);
+        cell.className =
+          "btn-tactile w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-50 hover:bg-amber-100 flex items-center justify-center text-4xl sm:text-5xl relative";
+        cell.innerHTML = `
+          <span>${howManyState.product.icon}</span>
+          <span class="stamp-overlay absolute inset-0 flex items-center justify-center pointer-events-none"></span>
+          <span class="hint-num-badge hidden absolute -top-2.5 -right-2.5 w-7 h-7 rounded-full bg-red-600 text-white border-2 border-slate-900 font-black text-sm flex items-center justify-center shadow"></span>
+        `;
+        grid.appendChild(cell);
+      }
+
+      renderHowManyCards();
+      updateHowManyUI();
+
+      voiceEngine.speak(
+        `請逐個點擊${howManyState.product.zh}蓋章點數！`,
+        `Tap each ${howManyState.product.en} to stamp and count!`
+      );
+    }
+
+    function toggleHowManyHint() {
+      howManyState.showHintNumbers = !howManyState.showHintNumbers;
+      updateHowManyHintButtonUI();
+      updateHowManyUI();
+
+      for (let i = 1; i <= howManyState.targetCount; i++) {
+        const cell = document.getElementById(`howmany-item-${i}`);
+        if (!cell) continue;
+        const badge = cell.querySelector(".hint-num-badge");
+        if (!badge) continue;
+        if (howManyState.stampedMap.has(i) && howManyState.showHintNumbers) {
+          badge.classList.remove("hidden");
+        } else {
+          badge.classList.add("hidden");
+        }
+      }
+
+      if (howManyState.showHintNumbers) {
+        voiceEngine.playChime(1.15);
+        voiceEngine.speak(
+          "已顯示已蓋章嘅數量同埋數字！",
+          "Showing stamped count and numbers!"
+        );
+      }
+    }
+
+    function updateHowManyHintButtonUI() {
+      const btn = document.getElementById("btn-howmany-hint");
+      const lbl = document.getElementById("howmany-hint-label");
+      if (!btn || !lbl) return;
+      if (howManyState.showHintNumbers) {
+        btn.classList.remove("bg-amber-300");
+        btn.classList.add("bg-emerald-300");
+        lbl.textContent = t("提示（隱藏標記數字）", "Hint (Hide Numbers)");
+      } else {
+        btn.classList.remove("bg-emerald-300");
+        btn.classList.add("bg-amber-300");
+        lbl.textContent = t("提示（顯示標記數字）", "Hint (Show Numbers)");
+      }
+    }
+
+    function handleHowManyItemStamp(idx, cellEl) {
+      if (howManyState.stampedMap.has(idx)) {
+        processState.duplicateCount++;
+        voiceEngine.playGentleWarn();
+        cellEl.classList.remove("animate-gentle-shake");
+        void cellEl.offsetWidth;
+        cellEl.classList.add("animate-gentle-shake");
+        logProcessEvent(
+          "練習區",
+          "Practice Zone",
+          "duplicate",
+          "物品有幾多重複蓋章",
+          "Duplicate Stamp Tap",
+          `重複點擊已蓋章商品 #${idx}`,
+          `Tapped already-stamped item #${idx}`,
+          true
+        );
+        voiceEngine.speak(
+          "呢個已經蓋咗章啦，唔好重複數喔！",
+          "This item is already stamped! Don't double-count!"
+        );
+        return;
+      }
+
+      const seqNum = howManyState.stampedMap.size + 1;
+      howManyState.stampedMap.set(idx, seqNum);
+
+      const overlay = cellEl.querySelector(".stamp-overlay");
+      if (overlay) {
+        overlay.innerHTML = `<span class="text-4xl sm:text-5xl drop-shadow">💮</span>`;
+      }
+      const badge = cellEl.querySelector(".hint-num-badge");
+      if (badge) {
+        badge.textContent = String(seqNum);
+        if (howManyState.showHintNumbers) {
+          badge.classList.remove("hidden");
+        }
+      }
+
+      cellEl.classList.remove("bg-amber-50");
+      cellEl.classList.add("bg-emerald-100");
+
+      voiceEngine.playChime(0.95 + seqNum * 0.035);
+      processState.sequenceCount++;
+      processState.latestSequence = Array.from(howManyState.stampedMap.keys()).join(" → ");
+      logProcessEvent(
+        "練習區",
+        "Practice Zone",
+        "sequence",
+        "蓋章點數序列",
+        "Stamp Count Sequence",
+        `為商品 #${idx} 蓋章（第 ${seqNum} 個）`,
+        `Stamped item #${idx} (count: ${seqNum})`
+      );
+
+      updateHowManyUI();
+
+      if (seqNum === howManyState.targetCount) {
+        howManyState.allStampedAt = performance.now();
+        const cardsPanel = document.getElementById("howmany-cards-panel");
+        if (cardsPanel) cardsPanel.classList.remove("hidden");
+
+        voiceEngine.speak(
+          "全部蓋完章啦！總共有幾多個商品？請喺下面揀出正確嘅數字卡！",
+          "All stamped! How many products in total? Tap the right number card below!"
+        );
+      } else {
+        voiceEngine.speak(`${CANTONESE_NUMS[seqNum]}`, `${ENGLISH_NUMS[seqNum]}`, 1.0);
+      }
+    }
+
+    function updateHowManyUI() {
+      const prog = document.getElementById("howmany-stamp-progress");
+      if (!prog) return;
+      if (howManyState.showHintNumbers) {
+        prog.classList.remove("hidden");
+        prog.textContent = t(
+          `已蓋章 ${howManyState.stampedMap.size} 個，繼續努力！`,
+          `Stamped: ${howManyState.stampedMap.size}`
+        );
+      } else {
+        prog.classList.add("hidden");
+      }
+    }
+
+    function renderHowManyCards() {
+      const box = document.getElementById("howmany-number-choices");
+      if (!box) return;
+      box.innerHTML = "";
+      for (let n = 1; n <= 10; n++) {
+        const btn = document.createElement("button");
+        btn.id = `howmany-card-${n}`;
+        btn.onclick = () => evaluateHowManyAnswer(n);
+        btn.className =
+          "btn-tactile bg-white hover:bg-yellow-200 rounded-2xl p-2 flex flex-col items-center justify-center min-h-[70px]";
+        btn.innerHTML = `<span class="text-2xl sm:text-3xl font-black text-slate-900">${n}</span>${renderDotsHTML(n, "#DC2626")}`;
+        box.appendChild(btn);
+      }
+    }
+
+    function evaluateHowManyAnswer(n) {
+      if (
+        howManyState.stampedMap.size < howManyState.targetCount ||
+        howManyState.answeredCorrectly ||
+        heartsState.how_many.revealed
+      ) {
+        return;
+      }
+
+      if (howManyState.allStampedAt) {
+        const hes = parseFloat(((performance.now() - howManyState.allStampedAt) / 1000).toFixed(1));
+        processState.hesitationList.push(hes);
+        logProcessEvent(
+          "練習區",
+          "Practice Zone",
+          "hesitation",
+          "物品有幾多選卡時間",
+          "How Many Card Time",
+          `蓋完章至選出數卡「${n}」耗時 ${hes} 秒`,
+          `Selected card "${n}" ${hes}s after stamping all items`,
+          hes > 4.5
+        );
+        howManyState.allStampedAt = null;
+      }
+
+      const resBadge = document.getElementById("howmany-result-badge");
+      if (n === howManyState.targetCount) {
+        howManyState.answeredCorrectly = true;
+        const rightBtn = document.getElementById(`howmany-card-${n}`);
+        if (rightBtn) {
+          rightBtn.classList.remove("bg-white");
+          rightBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700");
+        }
+        voiceEngine.playSuccess();
+        launchConfetti();
+        if (resBadge) {
+          resBadge.className =
+            "px-4 py-1.5 rounded-xl bg-emerald-300 border-2 border-slate-900 font-black text-base text-slate-950";
+          resBadge.textContent = t(`🎉 答啱啦！總共有 ${n} 個！`, `🎉 Correct! Total is ${n}!`);
+        }
+        voiceEngine.speak(
+          `答啱啦！總共有 ${n} 個${howManyState.product.zh}，你真係好犀利呀！`,
+          `Correct! There are ${n} ${howManyState.product.en} in total! Well done!`
+        );
+      } else {
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("how_many");
+        const wrongBtn = document.getElementById(`howmany-card-${n}`);
+        if (wrongBtn) {
+          wrongBtn.classList.remove("bg-white");
+          wrongBtn.classList.add("bg-rose-200", "animate-gentle-shake");
+          setTimeout(() => {
+            if (!heartsState.how_many.revealed) {
+              wrongBtn.classList.remove("bg-rose-200", "animate-gentle-shake");
+              wrongBtn.classList.add("bg-white");
+            }
+          }, 650);
+        }
+        voiceEngine.playGentleWarn();
+
+        if (!depleted) {
+          // Stage 1 & 2 (2 or 1 heart left): Give hint only, do NOT reveal targetCount
+          if (resBadge) {
+            resBadge.className =
+              "px-4 py-1.5 rounded-xl bg-rose-200 border-2 border-slate-900 font-black text-base text-rose-950";
+            resBadge.textContent = t(
+              `❌ 唔係 ${n} 個喔（仲有 ${hearts} 顆愛心），再數一數！`,
+              `❌ Not ${n} (${hearts} heart${hearts > 1 ? "s" : ""} left). Count again!`
+            );
+          }
+          voiceEngine.speak(
+            `唔係 ${n} 個喔，仲有 ${hearts} 顆愛心！可以撳旁邊嘅提示掣睇下標記數字，再數一次啦！`,
+            `Not ${n}, ${hearts} heart${hearts > 1 ? "s" : ""} left! Tap the Hint button to see the numbers and try again!`
+          );
+        } else {
+          // Stage 3 (0 hearts left): Reveal & highlight correct answer
+          const rightBtn = document.getElementById(`howmany-card-${howManyState.targetCount}`);
+          if (rightBtn) {
+            rightBtn.classList.remove("bg-white");
+            rightBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+          }
+          if (resBadge) {
+            resBadge.className =
+              "px-4 py-1.5 rounded-xl bg-amber-200 border-2 border-slate-900 font-black text-base text-slate-950";
+            resBadge.textContent = t(
+              `💡 愛心用完啦！正確答案係 ${howManyState.targetCount} 個，請按「🎲 換一題」繼續！`,
+              `💡 Out of hearts! Correct answer is ${howManyState.targetCount}. Tap 'New Shelf' to continue!`
+            );
+          }
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！貨架上總共有 ${howManyState.targetCount} 個${howManyState.product.zh}，請按「換一題」繼續練習啦！`,
+            `No more hearts left, that's okay! Let's look at the correct answer: there are ${howManyState.targetCount} ${howManyState.product.en} in total. Tap New Shelf to continue!`
+          );
+        }
+      }
+    }
+
+    /**
+     * 9. ZONE 2B: 顧客買幾多 (Customer Name Above Avatar + Drag Icon Visible + Check Button + 3 Hearts)
+     */
+    const CUSTOMER_PROFILES = [
+      { zh: "陳太", en: "Mrs. Chan" },
+      { zh: "小明", en: "Ming" },
+      { zh: "李伯伯", en: "Uncle Lee" },
+      { zh: "張老師", en: "Miss Cheung" },
+      { zh: "美美", en: "May" },
+      { zh: "王叔叔", en: "Uncle Wong" }
+    ];
+
+    const customerOrderState = {
+      product: SUPERMARKET_PRODUCTS[1],
+      targetQty: 8,
+      inBasketIds: new Set(),
+      customerSeed: 0,
+      customerProfile: CUSTOMER_PROFILES[0]
+    };
+
+    function createCustomerHeadSVG(seed) {
+      const hairs = ["#1E293B", "#78350F", "#94A3B8", "#B45309"];
+      const bgColors = ["#FEF08A", "#BAE6FD", "#FBCFE8", "#BBF7D0"];
+      const hairColor = hairs[seed % hairs.length];
+      const bg = bgColors[seed % bgColors.length];
+      return `
+        <svg viewBox="0 0 100 100" class="w-full h-full">
+          <rect width="100" height="100" rx="20" fill="${bg}"/>
+          <circle cx="50" cy="48" r="30" fill="${hairColor}"/>
+          <circle cx="22" cy="54" r="6" fill="#FDBA74" stroke="#0F172A" stroke-width="2.5"/>
+          <circle cx="78" cy="54" r="6" fill="#FDBA74" stroke="#0F172A" stroke-width="2.5"/>
+          <circle cx="50" cy="54" r="26" fill="#FED7AA" stroke="#0F172A" stroke-width="3"/>
+          <path d="M 25 46 Q 50 26 75 46 Q 62 36 50 42 Q 38 36 25 46 Z" fill="${hairColor}" stroke="#0F172A" stroke-width="2.2"/>
+          <circle cx="40" cy="53" r="3.5" fill="#0F172A"/>
+          <circle cx="60" cy="53" r="3.5" fill="#0F172A"/>
+          <circle cx="33" cy="61" r="4" fill="#FDA4AF" opacity="0.75"/>
+          <circle cx="67" cy="61" r="4" fill="#FDA4AF" opacity="0.75"/>
+          <path d="M 41 64 Q 50 73 59 64" fill="none" stroke="#0F172A" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      `;
+    }
+
+    function setupCustomerOrderRound() {
+      resetHearts("customer_order");
+      customerOrderState.product =
+        SUPERMARKET_PRODUCTS[Math.floor(Math.random() * SUPERMARKET_PRODUCTS.length)];
+      customerOrderState.targetQty = Math.floor(Math.random() * 10) + 1;
+      customerOrderState.inBasketIds = new Set();
+      customerOrderState.customerSeed = Math.floor(Math.random() * CUSTOMER_PROFILES.length);
+      customerOrderState.customerProfile = CUSTOMER_PROFILES[customerOrderState.customerSeed];
+
+      const avatarBox = document.getElementById("customer-avatar-box");
+      if (avatarBox) {
+        avatarBox.innerHTML = createCustomerHeadSVG(customerOrderState.customerSeed);
+      }
+
+      updateCustomerOrderUI();
+
+      voiceEngine.speak(
+        `${customerOrderState.customerProfile.zh}話：請畀我 ${customerOrderState.targetQty} 個${customerOrderState.product.zh}。拖好之後記得按核對掣喔！`,
+        `${customerOrderState.customerProfile.en} says: Please give me ${customerOrderState.targetQty} ${customerOrderState.product.en}. Press Check when done!`
+      );
+    }
+
+    function addCustomerItemToBasket(id) {
+      if (customerOrderState.inBasketIds.has(id) || heartsState.customer_order.revealed) return;
+      customerOrderState.inBasketIds.add(id);
+      const countNow = customerOrderState.inBasketIds.size;
+      voiceEngine.playChime(0.95 + countNow * 0.035);
+
+      processState.sequenceCount++;
+      processState.latestSequence = t(
+        `購物籃放入：${countNow}/${customerOrderState.targetQty}`,
+        `Basket: ${countNow}/${customerOrderState.targetQty}`
+      );
+      logProcessEvent(
+        "練習區",
+        "Practice Zone",
+        "sequence",
+        "顧客買幾多取物",
+        "Customer Basket Drag",
+        `將第 ${countNow} 個${customerOrderState.product.zh}放入購物籃（顧客要 ${customerOrderState.targetQty} 個）`,
+        `Added item #${countNow} to basket (requested ${customerOrderState.targetQty})`
+      );
+
+      updateCustomerOrderUI();
+      voiceEngine.speak(`${CANTONESE_NUMS[countNow]}`, `${ENGLISH_NUMS[countNow]}`, 1.0);
+    }
+
+    function removeCustomerItemFromBasket(id) {
+      if (!customerOrderState.inBasketIds.has(id) || heartsState.customer_order.revealed) return;
+      customerOrderState.inBasketIds.delete(id);
+      voiceEngine.playChime(0.85);
+      updateCustomerOrderUI();
+    }
+
+    function updateCustomerOrderUI() {
+      const nameEl = document.getElementById("customer-name-tag");
+      if (nameEl) {
+        nameEl.textContent = t(
+          customerOrderState.customerProfile.zh,
+          customerOrderState.customerProfile.en
+        );
+      }
+
+      const reqEl = document.getElementById("customer-request-text");
+      if (reqEl) {
+        if (uiLang === "zh") {
+          reqEl.innerHTML = `「請畀我 <span class="text-4xl sm:text-6xl font-black text-red-600 underline mx-1">${customerOrderState.targetQty}</span> 個${customerOrderState.product.zh}。」`;
+        } else {
+          reqEl.innerHTML = `"Please give me <span class="text-4xl sm:text-6xl font-black text-red-600 underline mx-1">${customerOrderState.targetQty}</span> ${customerOrderState.product.en}."`;
+        }
+      }
+
+      const basketZone = document.getElementById("customer-basket-dropzone");
+      if (basketZone) {
+        basketZone.innerHTML = "";
+        if (customerOrderState.inBasketIds.size === 0) {
+          basketZone.innerHTML = `<span class="font-bold text-slate-400 text-sm sm:text-base">${t(
+            "把商品拖到這裡",
+            "Drag items here"
+          )}</span>`;
+        } else {
+          customerOrderState.inBasketIds.forEach(id => {
+            const chip = document.createElement("button");
+            chip.onclick = () => removeCustomerItemFromBasket(id);
+            chip.className =
+              "animate-pop-in w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-200 border-3 border-slate-900 flex items-center justify-center text-3xl shadow hover:bg-rose-200";
+            chip.textContent = customerOrderState.product.icon;
+            basketZone.appendChild(chip);
+          });
+        }
+      }
+
+      const shelfBox = document.getElementById("customer-shelf-items");
+      if (shelfBox) {
+        shelfBox.innerHTML = "";
+        for (let i = 1; i <= 10; i++) {
+          const isUsed = customerOrderState.inBasketIds.has(i);
+          const itemEl = document.createElement("div");
+          itemEl.className = `draggable-item btn-tactile w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-3xl sm:text-4xl ${
+            isUsed ? "bg-slate-200 opacity-30 pointer-events-none" : "bg-yellow-100 hover:bg-yellow-200"
+          }`;
+          itemEl.textContent = customerOrderState.product.icon;
+          itemEl.dataset.locked = isUsed ? "true" : "false";
+
+          if (!isUsed) {
+            makeElementDraggable(itemEl, {
+              enableTrail: true,
+              onTap: () => addCustomerItemToBasket(i),
+              onDrop: (_, x, y) => {
+                const basketRect = document
+                  .getElementById("customer-basket-dropzone")
+                  .getBoundingClientRect();
+                if (isPointInsideRect(x, y, basketRect, 28)) {
+                  addCustomerItemToBasket(i);
+                }
+              }
+            });
+          }
+          shelfBox.appendChild(itemEl);
+        }
+      }
+    }
+
+    function verifyCustomerOrder() {
+      if (heartsState.customer_order.revealed) return;
+      const current = customerOrderState.inBasketIds.size;
+      const target = customerOrderState.targetQty;
+
+      if (current === target) {
+        voiceEngine.playSuccess();
+        launchConfetti();
+        voiceEngine.speak(
+          `啱啱好 ${target} 個${customerOrderState.product.zh}！顧客好開心，多謝店長！`,
+          `Exact ${target} ${customerOrderState.product.en}! The customer is very happy, thank you!`
+        );
+      } else {
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("customer_order");
+        voiceEngine.playGentleWarn();
+        const basket = document.getElementById("customer-basket-dropzone");
+        if (basket) {
+          basket.classList.remove("animate-gentle-shake");
+          void basket.offsetWidth;
+          basket.classList.add("animate-gentle-shake");
+        }
+
+        if (!depleted) {
+          // Stage 1 & 2 (2 or 1 heart left): Give scaffolding hint (too few vs too many) without revealing exact difference
+          if (current < target) {
+            voiceEngine.speak(
+              `籃入面而家有 ${current} 個，仲未夠數喔，仲有 ${hearts} 顆愛心！睇清楚顧客要幾多個，再放多啲入去啦！`,
+              `There are ${current} in the basket—not enough yet! ${hearts} heart${hearts > 1 ? "s" : ""} left. Check how many the customer wants and add more!`
+            );
+          } else {
+            voiceEngine.speak(
+              `籃入面有 ${current} 個，放太多啦，仲有 ${hearts} 顆愛心！點按籃入面多出嘅商品放返上貨架啦！`,
+              `There are ${current} in the basket—too many! ${hearts} heart${hearts > 1 ? "s" : ""} left. Tap extra items in the basket to return them!`
+            );
+          }
+        } else {
+          // Stage 3 (0 hearts left): Auto-adjust basket to exact targetQty and show answer
+          customerOrderState.inBasketIds = new Set(Array.from({ length: target }, (_, idx) => idx + 1));
+          updateCustomerOrderUI();
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！購物籃入面放啱 ${target} 個${customerOrderState.product.zh}，請按「下一位顧客」繼續練習啦！`,
+            `No more hearts left, that's okay! Let's look at the correct answer: ${target} ${customerOrderState.product.en} in the basket. Tap Next Customer to continue!`
+          );
+        }
+      }
+    }
+
+    /**
+     * 10. ZONE 3A: 點貨偵探 (3 Short Scenario Options + Direct Tap-to-Stamp + Static Stamps + 3 Hearts)
+     */
+    const DETECTIVE_SCENARIOS = ["random", "skip", "duplicate", "nocardinality"];
+    const DETECTIVE_SCENARIO_OPTIONS = {
+      random: [
+        { key: "random", icon: "🔀", zh: "亂咁指", en: "Pointed Randomly" },
+        { key: "duplicate", icon: "🔁", zh: "重複數數", en: "Double Counted" },
+        { key: "nocardinality", icon: "❓", zh: "不知道總數", en: "Don't Know Total" }
+      ],
+      skip: [
+        { key: "skip", icon: "⏭️", zh: "漏數商品", en: "Missed Items" },
+        { key: "duplicate", icon: "🔁", zh: "重複數數", en: "Double Counted" },
+        { key: "nocardinality", icon: "❓", zh: "不知道總數", en: "Don't Know Total" }
+      ],
+      duplicate: [
+        { key: "duplicate", icon: "🔁", zh: "重複數數", en: "Double Counted" },
+        { key: "skip", icon: "⏭️", zh: "跳過商品", en: "Skipped Items" },
+        { key: "nocardinality", icon: "❓", zh: "不知道總數", en: "Don't Know Total" }
+      ],
+      nocardinality: [
+        { key: "nocardinality", icon: "❓", zh: "不知道總數", en: "Don't Know Total" },
+        { key: "duplicate", icon: "🔁", zh: "重複數數", en: "Double Counted" },
+        { key: "skip", icon: "⏭️", zh: "漏數商品", en: "Missed Items" }
+      ]
+    };
+
+    const detectiveState = {
+      scenario: "random",
+      actualCount: 6,
+      diagnosed: false,
+      stampedSet: new Set(),
+      demoInterval: null
+    };
+
+    function createClerkHeadSVG() {
+      return `
+        <svg viewBox="0 0 100 100" class="w-full h-full">
+          <rect width="100" height="100" fill="#FEF9C3"/>
+          <circle cx="20" cy="56" r="7" fill="#FDBA74" stroke="#0F172A" stroke-width="2.5"/>
+          <circle cx="80" cy="56" r="7" fill="#FDBA74" stroke="#0F172A" stroke-width="2.5"/>
+          <circle cx="50" cy="56" r="28" fill="#FED7AA" stroke="#0F172A" stroke-width="3"/>
+          <path d="M 22 42 C 22 22, 78 22, 78 42 Z" fill="#DC2626" stroke="#0F172A" stroke-width="3"/>
+          <path d="M 16 42 Q 50 35 84 42 Q 50 48 16 42 Z" fill="#FACC15" stroke="#0F172A" stroke-width="2.5"/>
+          <circle cx="39" cy="54" r="4.2" fill="#0F172A"/>
+          <circle cx="61" cy="54" r="4.2" fill="#0F172A"/>
+          <circle cx="40.5" cy="52.5" r="1.4" fill="#FFFFFF"/>
+          <circle cx="62.5" cy="52.5" r="1.4" fill="#FFFFFF"/>
+          <path d="M 32 46 Q 39 43 45 47" fill="none" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M 55 47 Q 61 42 68 46" fill="none" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M 41 69 Q 46 65 50 69 Q 54 73 59 69" fill="none" stroke="#0F172A" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
+      `;
+    }
+
+    function nextDetectiveScenario() {
+      const idx = DETECTIVE_SCENARIOS.indexOf(detectiveState.scenario);
+      const next = DETECTIVE_SCENARIOS[(idx + 1) % DETECTIVE_SCENARIOS.length];
+      loadDetectiveScenario(next);
+    }
+
+    function loadDetectiveScenario(scenarioKey) {
+      resetHearts("detective");
+      detectiveState.scenario = scenarioKey;
+      detectiveState.actualCount = scenarioKey === "nocardinality" ? 5 : 6;
+      detectiveState.diagnosed = false;
+      detectiveState.stampedSet = new Set();
+
+      if (detectiveState.demoInterval) {
+        clearInterval(detectiveState.demoInterval);
+        detectiveState.demoInterval = null;
+      }
+
+      const startBtn = document.getElementById("btn-clerk-start-count");
+      if (startBtn) startBtn.disabled = false;
+
+      const headBox = document.getElementById("clerk-head-avatar");
+      if (headBox) headBox.innerHTML = createClerkHeadSVG();
+
+      const mcqPanel = document.getElementById("detective-mcq-panel");
+      const stampPanel = document.getElementById("detective-stamp-panel");
+      const cardsPanel = document.getElementById("detective-cards-panel");
+      const mcqFb = document.getElementById("detective-mcq-feedback");
+      const cardsFb = document.getElementById("detective-cards-feedback");
+
+      if (mcqPanel) mcqPanel.classList.remove("hidden");
+      if (stampPanel) stampPanel.classList.add("hidden");
+      if (cardsPanel) cardsPanel.classList.add("hidden");
+      if (mcqFb) mcqFb.classList.add("hidden");
+      if (cardsFb) cardsFb.classList.add("hidden");
+
+      const opts = DETECTIVE_SCENARIO_OPTIONS[scenarioKey] || DETECTIVE_SCENARIO_OPTIONS.random;
+      opts.forEach((opt, i) => {
+        const btn = document.getElementById(`diag-opt-${i}`);
+        if (!btn) return;
+        btn.dataset.choiceKey = opt.key;
+        btn.classList.remove("bg-emerald-300", "bg-rose-200", "ring-4", "ring-emerald-700");
+        btn.classList.add("bg-white");
+        const iconEl = btn.querySelector(".opt-icon");
+        const lblEl = btn.querySelector(".opt-label");
+        if (iconEl) iconEl.textContent = opt.icon;
+        if (lblEl) lblEl.textContent = t(opt.zh, opt.en);
+      });
+
+      const hintEl = document.getElementById("detective-stage-hint");
+      if (hintEl) {
+        hintEl.textContent = t(
+          "撳「開始數數」，觀察店員點樣數數！",
+          "Press 'Start Counting' and watch how the clerk counts!"
+        );
+      }
+
+      renderDetectiveStageItems();
+      renderDetectiveCards();
+
+      voiceEngine.speak(
+        "看看迷糊店員錯在哪？請撳「開始數數」掣，睇下店員點樣數數！",
+        "Where did the clerk make a mistake? Press 'Start Counting' to watch the clerk count!"
+      );
+    }
+
+    function renderDetectiveStageItems() {
+      const stage = document.getElementById("detective-demo-stage");
+      if (!stage) return;
+      stage.innerHTML = "";
+      const iconMap = { random: "🍎", skip: "🧃", duplicate: "🥛", nocardinality: "🍞" };
+      const icon = iconMap[detectiveState.scenario] || "🍎";
+
+      for (let i = 0; i < detectiveState.actualCount; i++) {
+        const item = document.createElement("button");
+        item.id = `det-item-${i}`;
+        item.onclick = () => handleDetectiveItemStamp(i, item);
+        item.className =
+          "btn-tactile w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white flex items-center justify-center text-4xl relative";
+        item.innerHTML = `
+          <span>${icon}</span>
+          <span class="det-stamp-overlay absolute inset-0 flex items-center justify-center pointer-events-none"></span>
+        `;
+        stage.appendChild(item);
+      }
+    }
+
+    function startClerkCountingDemo() {
+      if (detectiveState.diagnosed) return;
+      if (detectiveState.demoInterval) {
+        clearInterval(detectiveState.demoInterval);
+        detectiveState.demoInterval = null;
+      }
+
+      let pointerSteps = [];
+      const finishSpeechZh = "店員數完啦！你睇下佢數得啱唔啱？請喺右邊揀出佢錯喺邊度！";
+      const finishSpeechEn = "The clerk finished counting! Did he count correctly? Choose his mistake on the right!";
+
+      if (detectiveState.scenario === "random") {
+        pointerSteps = [
+          { idx: 0, sayZh: "一", sayEn: "One" },
+          { idx: 5, sayZh: "二", sayEn: "Two" },
+          { idx: 2, sayZh: "三", sayEn: "Three" },
+          { idx: 4, sayZh: "四", sayEn: "Four" }
+        ];
+      } else if (detectiveState.scenario === "skip") {
+        pointerSteps = [
+          { idx: 0, sayZh: "一", sayEn: "One" },
+          { idx: 2, sayZh: "二", sayEn: "Two" },
+          { idx: 4, sayZh: "三", sayEn: "Three" },
+          { idx: 5, sayZh: "四", sayEn: "Four" }
+        ];
+      } else if (detectiveState.scenario === "duplicate") {
+        pointerSteps = [
+          { idx: 0, sayZh: "一", sayEn: "One" },
+          { idx: 1, sayZh: "二", sayEn: "Two" },
+          { idx: 0, sayZh: "三", sayEn: "Three" },
+          { idx: 1, sayZh: "四", sayEn: "Four" },
+          { idx: 2, sayZh: "五", sayEn: "Five" },
+          { idx: 3, sayZh: "六", sayEn: "Six" },
+          { idx: 4, sayZh: "七", sayEn: "Seven" },
+          { idx: 5, sayZh: "八", sayEn: "Eight" }
+        ];
+      } else {
+        pointerSteps = [
+          { idx: 0, sayZh: "一", sayEn: "One" },
+          { idx: 1, sayZh: "二", sayEn: "Two" },
+          { idx: 2, sayZh: "三", sayEn: "Three" },
+          { idx: 3, sayZh: "四", sayEn: "Four" },
+          { idx: 4, sayZh: "五", sayEn: "Five" },
+          { idx: 0, sayZh: "咦？再由一數過！", sayEn: "Huh? Let me count from one again!" }
+        ];
+      }
+
+      let step = 0;
+      const runStep = () => {
+        for (let i = 0; i < detectiveState.actualCount; i++) {
+          const el = document.getElementById(`det-item-${i}`);
+          if (el) el.classList.remove("ring-4", "ring-red-600", "bg-yellow-200", "scale-110");
+        }
+
+        if (step >= pointerSteps.length) {
+          clearInterval(detectiveState.demoInterval);
+          detectiveState.demoInterval = null;
+          voiceEngine.speak(finishSpeechZh, finishSpeechEn);
+          return;
+        }
+
+        const currentStep = pointerSteps[step];
+        const targetEl = document.getElementById(`det-item-${currentStep.idx}`);
+        if (targetEl) {
+          targetEl.classList.add("ring-4", "ring-red-600", "bg-yellow-200", "scale-110");
+        }
+        voiceEngine.playChime(1.0);
+        voiceEngine.speak(currentStep.sayZh, currentStep.sayEn, 1.0);
+        step++;
+      };
+
+      runStep();
+      detectiveState.demoInterval = setInterval(runStep, 1100);
+    }
+
+    function submitDetectiveDiagnosisByIndex(optIdx) {
+      const btn = document.getElementById(`diag-opt-${optIdx}`);
+      if (!btn) return;
+      const choice = btn.dataset.choiceKey;
+      submitDetectiveDiagnosis(choice, btn);
+    }
+
+    function submitDetectiveDiagnosis(choice, btnEl) {
+      if (detectiveState.diagnosed || heartsState.detective.revealed) return;
+      const btn = btnEl;
+      const fb = document.getElementById("detective-mcq-feedback");
+
+      if (choice === detectiveState.scenario) {
+        detectiveState.diagnosed = true;
+        if (detectiveState.demoInterval) {
+          clearInterval(detectiveState.demoInterval);
+          detectiveState.demoInterval = null;
+        }
+        const startBtn = document.getElementById("btn-clerk-start-count");
+        if (startBtn) startBtn.disabled = true;
+
+        for (let i = 0; i < detectiveState.actualCount; i++) {
+          const el = document.getElementById(`det-item-${i}`);
+          if (el) el.classList.remove("ring-4", "ring-red-600", "bg-yellow-200", "scale-110");
+        }
+
+        const mcqPanel = document.getElementById("detective-mcq-panel");
+        const stampPanel = document.getElementById("detective-stamp-panel");
+        const hintEl = document.getElementById("detective-stage-hint");
+
+        if (mcqPanel) mcqPanel.classList.add("hidden");
+        if (stampPanel) stampPanel.classList.remove("hidden");
+        if (hintEl) {
+          hintEl.textContent = t(
+            "👆 請逐個點擊上面嘅商品蓋章點數！",
+            "👆 Tap each item above to stamp and count!"
+          );
+        }
+
+        voiceEngine.playSuccess();
+        logProcessEvent(
+          "挑戰區",
+          "Challenge Zone",
+          "sequence",
+          "點貨偵探辨錯",
+          "Stock Detective Diagnosis",
+          `成功診斷「${choice}」錯誤原因`,
+          `Correctly diagnosed '${choice}' counting error`
+        );
+        voiceEngine.speak(
+          "答啱啦！而家請你逐個點擊貨架上嘅商品蓋章數數！",
+          "Correct! Now tap each product on the shelf to stamp and count!"
+        );
+      } else {
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("detective");
+
+        if (btn) {
+          btn.classList.remove("bg-white");
+          btn.classList.add("bg-rose-200", "animate-gentle-shake");
+          setTimeout(() => btn.classList.remove("animate-gentle-shake"), 500);
+        }
+        voiceEngine.playGentleWarn();
+
+        if (!depleted) {
+          // Stage 1 & 2 (2 or 1 heart left): Only give hint, do NOT reveal answer
+          if (fb) {
+            fb.classList.remove("hidden");
+            fb.textContent = t(
+              `💡 仲差少少（仲有 ${hearts} 顆愛心）！請再撳「開始數數」睇清楚店員點樣數，重新數一次再揀過！`,
+              `💡 Not quite (${hearts} heart${hearts > 1 ? "s" : ""} left)! Press 'Start Counting' to watch the clerk again, recount, and try again!`
+            );
+          }
+          voiceEngine.speak(
+            `仲差少少喔，仲有 ${hearts} 顆愛心！請再撳「開始數數」睇清楚店員點樣數，重新數一次再揀過啦！`,
+            `Not quite, ${hearts} heart${hearts > 1 ? "s" : ""} left! Press 'Start Counting' to watch the clerk carefully and count again!`
+          );
+        } else {
+          // Stage 3 (0 hearts left): Reveal & demonstrate correct mistake option, then transition to stamping
+          const opts = DETECTIVE_SCENARIO_OPTIONS[detectiveState.scenario] || DETECTIVE_SCENARIO_OPTIONS.random;
+          let correctLabel = "";
+          opts.forEach((opt, idx) => {
+            const optBtn = document.getElementById(`diag-opt-${idx}`);
+            if (optBtn && opt.key === detectiveState.scenario) {
+              optBtn.classList.remove("bg-white");
+              optBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+              correctLabel = t(opt.zh, opt.en);
+            }
+          });
+          if (fb) {
+            fb.classList.remove("hidden");
+            fb.textContent = t(
+              `💡 愛心用完啦！正確答案係「${correctLabel}」，我哋一齊點擊左邊商品蓋章數數！`,
+              `💡 Out of hearts! Correct answer is "${correctLabel}". Let's stamp and count the items on the left!`
+            );
+          }
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！迷糊店員其實係「${correctLabel}」，而家我哋一齊點擊左邊商品蓋章數數啦！`,
+            `No more hearts left, that's okay! Let's look at the correct answer: ${correctLabel}. Now let's tap the items on the left to stamp and count!`
+          );
+
+          setTimeout(() => {
+            detectiveState.diagnosed = true;
+            resetHearts("detective");
+            if (detectiveState.demoInterval) {
+              clearInterval(detectiveState.demoInterval);
+              detectiveState.demoInterval = null;
+            }
+            const startBtn = document.getElementById("btn-clerk-start-count");
+            if (startBtn) startBtn.disabled = true;
+            for (let i = 0; i < detectiveState.actualCount; i++) {
+              const el = document.getElementById(`det-item-${i}`);
+              if (el) el.classList.remove("ring-4", "ring-red-600", "bg-yellow-200", "scale-110");
+            }
+            const mcqPanel = document.getElementById("detective-mcq-panel");
+            const stampPanel = document.getElementById("detective-stamp-panel");
+            const hintEl = document.getElementById("detective-stage-hint");
+            if (mcqPanel) mcqPanel.classList.add("hidden");
+            if (stampPanel) stampPanel.classList.remove("hidden");
+            if (hintEl) {
+              hintEl.textContent = t(
+                "👆 請逐個點擊上面嘅商品蓋章點數！",
+                "👆 Tap each item above to stamp and count!"
+              );
+            }
+          }, 2400);
+        }
+      }
+    }
+
+    function handleDetectiveItemStamp(idx, itemEl) {
+      if (!detectiveState.diagnosed) {
+        voiceEngine.playGentleWarn();
+        voiceEngine.speak(
+          "請先喺右邊選出迷糊店員錯在哪裡！",
+          "First select where the clerk made a mistake on the right!"
+        );
+        return;
+      }
+
+      if (detectiveState.stampedSet.has(idx)) {
+        processState.duplicateCount++;
+        voiceEngine.playGentleWarn();
+        itemEl.classList.remove("animate-gentle-shake");
+        void itemEl.offsetWidth;
+        itemEl.classList.add("animate-gentle-shake");
+        voiceEngine.speak(
+          "呢個已經蓋咗章啦，唔好重複數喔！",
+          "Already stamped! Don't count it twice!"
+        );
+        return;
+      }
+
+      detectiveState.stampedSet.add(idx);
+      const countNow = detectiveState.stampedSet.size;
+      const overlay = itemEl.querySelector(".det-stamp-overlay");
+      if (overlay) {
+        overlay.innerHTML = `<span class="text-4xl sm:text-5xl drop-shadow">💮</span>`;
+      }
+      itemEl.classList.remove("bg-white");
+      itemEl.classList.add("bg-emerald-100");
+
+      voiceEngine.playChime(0.95 + countNow * 0.04);
+
+      if (countNow === detectiveState.actualCount) {
+        const cardsPanel = document.getElementById("detective-cards-panel");
+        if (cardsPanel) cardsPanel.classList.remove("hidden");
+        voiceEngine.speak(
+          "蓋完章啦！總共有幾多個商品？請選出正確嘅數字卡！",
+          "All stamped! How many products in total? Pick the right number card!"
+        );
+      } else {
+        voiceEngine.speak(`${CANTONESE_NUMS[countNow]}`, `${ENGLISH_NUMS[countNow]}`, 1.0);
+      }
+    }
+
+    function renderDetectiveCards() {
+      const box = document.getElementById("detective-card-choices");
+      if (!box) return;
+      box.innerHTML = "";
+      for (let n = 1; n <= 10; n++) {
+        const btn = document.createElement("button");
+        btn.id = `detective-card-${n}`;
+        btn.onclick = () => {
+          if (detectiveState.stampedSet.size < detectiveState.actualCount || heartsState.detective.revealed) return;
+          if (n === detectiveState.actualCount) {
+            btn.classList.remove("bg-white");
+            btn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700");
+            voiceEngine.playSuccess();
+            launchConfetti();
+            voiceEngine.speak(
+              `太棒啦！點貨偵探成功搵出正確總數係 ${n} 個！`,
+              `Awesome! Detective found the exact total of ${n} items!`
+            );
+          } else {
+            processState.selfCorrectionCount++;
+            const { hearts, depleted } = deductHeart("detective");
+            btn.classList.remove("bg-white");
+            btn.classList.add("bg-rose-200", "animate-gentle-shake");
+            setTimeout(() => {
+              if (!heartsState.detective.revealed) {
+                btn.classList.remove("bg-rose-200", "animate-gentle-shake");
+                btn.classList.add("bg-white");
+              }
+            }, 600);
+            voiceEngine.playGentleWarn();
+
+            if (!depleted) {
+              // Stage 1 & 2 (2 or 1 heart left): Give hint only
+              voiceEngine.speak(
+                `唔係 ${n} 個喔，仲有 ${hearts} 顆愛心！數下貨架上有幾多個印章，再揀一次啦！`,
+                `Not ${n}, ${hearts} heart${hearts > 1 ? "s" : ""} left! Count how many stamps are on the shelf and try again!`
+              );
+            } else {
+              // Stage 3 (0 hearts left): Reveal & highlight exact total number card
+              const rightBtn = document.getElementById(`detective-card-${detectiveState.actualCount}`);
+              if (rightBtn) {
+                rightBtn.classList.remove("bg-white");
+                rightBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+              }
+              const cardsFb = document.getElementById("detective-cards-feedback");
+              if (cardsFb) {
+                cardsFb.classList.remove("hidden");
+                cardsFb.textContent = t(
+                  `💡 愛心用完啦！正確總數係 ${detectiveState.actualCount} 個，請按「🔄 換一個情景」繼續挑戰！`,
+                  `💡 Out of hearts! The exact total is ${detectiveState.actualCount}. Tap 'Change Scenario' to continue!`
+                );
+              }
+              voiceEngine.speak(
+                `愛心用完啦，唔緊要，我哋一齊睇下正確答案！貨架上總共有 ${detectiveState.actualCount} 個商品，請按「換一個情景」繼續挑戰啦！`,
+                `No more hearts left, that's okay! Let's look at the correct answer: there are ${detectiveState.actualCount} items in total. Tap Change Scenario to continue!`
+              );
+            }
+          }
+        };
+        btn.className = "btn-tactile bg-white hover:bg-yellow-200 rounded-xl p-2 flex flex-col items-center";
+        btn.innerHTML = `<span class="text-xl font-black text-slate-900">${n}</span>${renderDotsHTML(n, "#DC2626")}`;
+        box.appendChild(btn);
+      }
+    }
+
+    /**
+     * 11. ZONE 3B: 比大小 (物品數量比大小 + 數字比大小 with Visual Scaffolding & 3 Hearts)
+     */
+    const compareState = {
+      mode: "objects",
+      goal: "more",
+      leftVal: 3,
+      rightVal: 7,
+      product: SUPERMARKET_PRODUCTS[1],
+      leftInGrid: 0,
+      rightInGrid: 0,
+      numTopInGrid: 0,
+      numBottomInGrid: 0,
+      scaffoldActive: false
+    };
+
+    function setCompareMode(mode) {
+      compareState.mode = mode === "numbers" ? "numbers" : "objects";
+      const objBtn = document.getElementById("cmp-mode-objects-btn");
+      const numBtn = document.getElementById("cmp-mode-numbers-btn");
+      const objView = document.getElementById("compare-objects-view");
+      const numView = document.getElementById("compare-numbers-view");
+
+      if (objBtn && numBtn) {
+        if (compareState.mode === "objects") {
+          objBtn.classList.remove("bg-white");
+          objBtn.classList.add("bg-yellow-400");
+          numBtn.classList.remove("bg-yellow-400");
+          numBtn.classList.add("bg-white");
+        } else {
+          numBtn.classList.remove("bg-white");
+          numBtn.classList.add("bg-yellow-400");
+          objBtn.classList.remove("bg-yellow-400");
+          objBtn.classList.add("bg-white");
+        }
+      }
+
+      if (objView) objView.classList.toggle("hidden", compareState.mode !== "objects");
+      if (numView) numView.classList.toggle("hidden", compareState.mode !== "numbers");
+
+      setupCompareRound();
+    }
+
+    function updateCompareQuestionBanner() {
+      const qText = document.getElementById("compare-question-text");
+      if (!qText) return;
+      if (compareState.mode === "objects") {
+        qText.textContent =
+          compareState.goal === "more"
+            ? t("請選出：哪邊數量比較大（多）？", "Select: Which side has MORE items?")
+            : t("請選出：哪邊數量比較小（少）？", "Select: Which side has FEWER items?");
+      } else {
+        qText.textContent =
+          compareState.goal === "more"
+            ? t("請選出：哪個數字比較大？", "Select: Which number is BIGGER?")
+            : t("請選出：哪個數字比較小？", "Select: Which number is SMALLER?");
+      }
+    }
+
+    function createNumberedTenFrameCell(cellId, num1To10, theme = "emerald") {
+      const cell = document.createElement("div");
+      cell.id = cellId;
+      const borderCls =
+        theme === "amber"
+          ? "bg-amber-100/60 border-amber-700"
+          : theme === "sky"
+          ? "bg-sky-100/60 border-sky-700"
+          : "bg-emerald-50 border-emerald-700";
+      const badgeCls =
+        theme === "amber"
+          ? "text-amber-950 border-amber-700"
+          : theme === "sky"
+          ? "text-sky-950 border-sky-700"
+          : "text-emerald-950 border-emerald-700";
+
+      cell.className = `${borderCls} border-2 rounded-xl min-h-[60px] sm:min-h-[68px] flex items-center justify-center relative p-1`;
+      cell.innerHTML = `
+        <span class="tf-cell-num absolute top-1 left-1 z-10 px-1.5 py-0.2 rounded-md bg-white/95 border ${badgeCls} font-black text-xs sm:text-sm leading-tight pointer-events-none shadow-sm">
+          ${num1To10}
+        </span>
+      `;
+      return cell;
+    }
+
+    function updateCompareNumScaffoldLanguage() {
+      const topTitle = document.getElementById("cmp-num-top-tf-title");
+      const bottomTitle = document.getElementById("cmp-num-bottom-tf-title");
+      const heading = document.getElementById("cmp-numorder-heading");
+      if (topTitle) {
+        topTitle.textContent = t(
+          `數字 ${compareState.leftVal} 的十格陣`,
+          `Ten-Frame for ${compareState.leftVal}`
+        );
+      }
+      if (bottomTitle) {
+        bottomTitle.textContent = t(
+          `數字 ${compareState.rightVal} 的十格陣`,
+          `Ten-Frame for ${compareState.rightVal}`
+        );
+      }
+      if (heading && compareState.scaffoldActive && compareState.mode === "numbers") {
+        const isDone =
+          compareState.numTopInGrid === compareState.leftVal &&
+          compareState.numBottomInGrid === compareState.rightVal;
+        heading.textContent = isDone
+          ? t(
+              "✅ 兩個十格陣都排好啦！睇下邊行多啲、邊行少啲，再重新撳上面嘅數字揀出答案！",
+              "✅ Both Ten-Frames are filled! Compare their lengths and tap your answer above!"
+            )
+          : t(
+              "🧩 請根據上面兩個數字，把對應數量嘅商品分別拖入上下兩個十格陣！",
+              "🧩 Drag the matching number of items into the top and bottom Ten-Frames!"
+            );
+      }
+    }
+
+    function setupCompareRound() {
+      resetHearts("compare");
+      compareState.goal = Math.random() < 0.5 ? "more" : "less";
+      compareState.product =
+        SUPERMARKET_PRODUCTS[Math.floor(Math.random() * SUPERMARKET_PRODUCTS.length)];
+      compareState.leftInGrid = 0;
+      compareState.rightInGrid = 0;
+      compareState.numTopInGrid = 0;
+      compareState.numBottomInGrid = 0;
+      compareState.scaffoldActive = false;
+
+      const a = Math.floor(Math.random() * 8) + 2; // 2..9
+      let b = Math.floor(Math.random() * 8) + 2;
+      while (b === a) {
+        b = Math.floor(Math.random() * 8) + 2;
+      }
+      compareState.leftVal = a;
+      compareState.rightVal = b;
+
+      updateCompareQuestionBanner();
+
+      const resBanner = document.getElementById("compare-result-banner");
+      if (resBanner) resBanner.classList.add("hidden");
+
+      const tfScaffold = document.getElementById("compare-tenframes-scaffold");
+      const numScaffold = document.getElementById("compare-numorder-scaffold");
+      if (tfScaffold) tfScaffold.classList.add("hidden");
+      if (numScaffold) numScaffold.classList.add("hidden");
+
+      const numHeading = document.getElementById("cmp-numorder-heading");
+      if (numHeading) {
+        numHeading.textContent = t("📦 拖動物品進行排序", "📦 Drag Items to Sort in Order");
+      }
+
+      // Reset button highlights
+      ["left", "right"].forEach(s => {
+        const objBtn = document.getElementById(`btn-cmp-obj-${s}`);
+        if (objBtn) {
+          objBtn.classList.remove("bg-emerald-300", "ring-4", "ring-emerald-700");
+          objBtn.classList.add("bg-yellow-300");
+        }
+      });
+      const numLeftBtn = document.getElementById("btn-cmp-num-left");
+      const numRightBtn = document.getElementById("btn-cmp-num-right");
+      if (numLeftBtn) {
+        numLeftBtn.classList.remove("bg-emerald-300", "ring-4", "ring-emerald-700");
+        numLeftBtn.classList.add("bg-yellow-100");
+      }
+      if (numRightBtn) {
+        numRightBtn.classList.remove("bg-emerald-300", "ring-4", "ring-emerald-700");
+        numRightBtn.classList.add("bg-sky-100");
+      }
+
+      if (compareState.mode === "objects") {
+        renderObjectComparePiles();
+        setObjectCompareButtonsEnabled(true);
+      } else {
+        const lValEl = document.getElementById("cmp-num-left-val");
+        const rValEl = document.getElementById("cmp-num-right-val");
+        if (lValEl) lValEl.textContent = String(compareState.leftVal);
+        if (rValEl) rValEl.textContent = String(compareState.rightVal);
+        setNumberCompareButtonsEnabled(true);
+      }
+
+      const speechZh =
+        compareState.mode === "objects"
+          ? compareState.goal === "more"
+            ? "比一比，哪邊物品數量比較大？"
+            : "比一比，哪邊物品數量比較小？"
+          : compareState.goal === "more"
+          ? `比一比，${a} 同 ${b}，哪個數字比較大？`
+          : `比一比，${a} 同 ${b}，哪個數字比較小？`;
+
+      const speechEn =
+        compareState.mode === "objects"
+          ? compareState.goal === "more"
+            ? "Compare! Which side has MORE items?"
+            : "Compare! Which side has FEWER items?"
+          : compareState.goal === "more"
+          ? `Compare ${a} and ${b}! Which number is BIGGER?`
+          : `Compare ${a} and ${b}! Which number is SMALLER?`;
+
+      voiceEngine.speak(speechZh, speechEn);
+    }
+
+    function setObjectCompareButtonsEnabled(enabled) {
+      const bL = document.getElementById("btn-cmp-obj-left");
+      const bR = document.getElementById("btn-cmp-obj-right");
+      const pL = document.getElementById("btn-cmp-pile-left");
+      const pR = document.getElementById("btn-cmp-pile-right");
+      if (bL) bL.disabled = !enabled;
+      if (bR) bR.disabled = !enabled;
+      if (pL) pL.disabled = !enabled;
+      if (pR) pR.disabled = !enabled;
+    }
+
+    function setNumberCompareButtonsEnabled(enabled) {
+      const bL = document.getElementById("btn-cmp-num-left");
+      const bR = document.getElementById("btn-cmp-num-right");
+      if (bL) bL.disabled = !enabled;
+      if (bR) bR.disabled = !enabled;
+    }
+
+    function renderObjectComparePiles() {
+      const leftPile = document.getElementById("cmp-left-pile");
+      const rightPile = document.getElementById("cmp-right-pile");
+      if (!leftPile || !rightPile) return;
+
+      leftPile.innerHTML = "";
+      rightPile.innerHTML = "";
+
+      const createPileItem = (side, index) => {
+        const el = document.createElement("div");
+        el.id = `cmp-${side}-item-${index}`;
+        el.dataset.moved = "false";
+        el.className =
+          "draggable-item w-14 h-14 rounded-2xl bg-yellow-100 border-3 border-slate-900 flex items-center justify-center text-3xl shadow";
+        el.textContent = compareState.product.icon;
+
+        makeElementDraggable(el, {
+          enableTrail: true,
+          onTap: () => {
+            if (!compareState.scaffoldActive) return;
+            moveCompareItemToTenFrame(side, el);
+          },
+          onDrop: (_, x, y) => {
+            if (!compareState.scaffoldActive) return;
+            const tfId = side === "left" ? "cmp-left-tenframe" : "cmp-right-tenframe";
+            const otherTfId = side === "left" ? "cmp-right-tenframe" : "cmp-left-tenframe";
+            const tfRect = document.getElementById(tfId).getBoundingClientRect();
+            const otherRect = document.getElementById(otherTfId).getBoundingClientRect();
+            if (isPointInsideRect(x, y, tfRect, 24)) {
+              moveCompareItemToTenFrame(side, el);
+            } else if (isPointInsideRect(x, y, otherRect, 12)) {
+              voiceEngine.playGentleWarn();
+            }
+          }
+        });
+        return el;
+      };
+
+      for (let i = 0; i < compareState.leftVal; i++) {
+        leftPile.appendChild(createPileItem("left", i));
+      }
+      for (let j = 0; j < compareState.rightVal; j++) {
+        rightPile.appendChild(createPileItem("right", j));
+      }
+    }
+
+    function submitObjectCompare(side) {
+      if (heartsState.compare.revealed) return;
+      const isLeftCorrect =
+        compareState.goal === "more"
+          ? compareState.leftVal > compareState.rightVal
+          : compareState.leftVal < compareState.rightVal;
+      const isRightCorrect = !isLeftCorrect;
+      const correct = (side === "left" && isLeftCorrect) || (side === "right" && isRightCorrect);
+      const correctSide = isLeftCorrect ? "left" : "right";
+
+      if (correct) {
+        const winBtn = document.getElementById(`btn-cmp-obj-${correctSide}`);
+        const winPileBtn = document.getElementById(`btn-cmp-pile-${correctSide}`);
+        if (winBtn) {
+          winBtn.classList.remove("bg-yellow-300");
+          winBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700");
+        }
+        if (winPileBtn) {
+          winPileBtn.classList.remove("bg-yellow-300", "bg-sky-300");
+          winPileBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700");
+        }
+        voiceEngine.playSuccess();
+        launchConfetti();
+        voiceEngine.speak(
+          `答啱啦！左邊有 ${compareState.leftVal} 個，右邊有 ${compareState.rightVal} 個，你揀得完全正確！`,
+          `Correct! Left has ${compareState.leftVal} and right has ${compareState.rightVal}!`
+        );
+      } else {
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("compare");
+        voiceEngine.playGentleWarn();
+
+        if (!depleted) {
+          const tfScaffold = document.getElementById("compare-tenframes-scaffold");
+
+          if (!compareState.scaffoldActive) {
+            // Stage 1 (First wrong attempt): Expand Ten-Frames scaffolding, do NOT reveal answer
+            compareState.scaffoldActive = true;
+            compareState.leftInGrid = 0;
+            compareState.rightInGrid = 0;
+            setObjectCompareButtonsEnabled(false);
+
+            if (tfScaffold) tfScaffold.classList.remove("hidden");
+
+            ["left", "right"].forEach(s => {
+              const grid = document.getElementById(`cmp-${s}-tenframe`);
+              if (!grid) return;
+              grid.innerHTML = "";
+              for (let c = 0; c < 10; c++) {
+                grid.appendChild(createNumberedTenFrameCell(`cmp-${s}-cell-${c}`, c + 1, "emerald"));
+              }
+            });
+
+            voiceEngine.speak(
+              `唔緊要，仲有 ${hearts} 顆愛心！我哋把左右兩邊嘅物品分別拖入下面嘅十格陣排整齊，排好之後再比較哪邊大或小！`,
+              `That's okay, ${hearts} heart${hearts > 1 ? "s" : ""} left! Drag both piles into the Ten-Frames below to line them up, then compare again!`
+            );
+          } else {
+            // Stage 2 (Subsequent wrong attempt after Ten-Frames are filled): Keep all items in Ten-Frames intact!
+            setObjectCompareButtonsEnabled(true);
+            if (tfScaffold) {
+              tfScaffold.classList.remove("hidden", "animate-gentle-shake");
+              void tfScaffold.offsetWidth;
+              tfScaffold.classList.add("animate-gentle-shake");
+            }
+            const goalHintZh = compareState.goal === "more" ? "比較大（多）" : "比較小（少）";
+            const goalHintEn = compareState.goal === "more" ? "MORE" : "FEWER";
+            voiceEngine.speak(
+              `仲差少少喔，仲有 ${hearts} 顆愛心！睇住下面十格陣入面排好嘅商品，題目係問邊一邊${goalHintZh}，再細心比一比揀多次啦！`,
+              `Not quite, ${hearts} heart${hearts > 1 ? "s" : ""} left! Look at the items already lined up in the Ten-Frames below—find which side has ${goalHintEn} and try again!`
+            );
+          }
+        } else {
+          // Stage 3 (0 hearts left): Highlight winning side and reveal correct answer while keeping Ten-Frame items visible
+          const winBtn = document.getElementById(`btn-cmp-obj-${correctSide}`);
+          const winPileBtn = document.getElementById(`btn-cmp-pile-${correctSide}`);
+          if (winBtn) {
+            winBtn.classList.remove("bg-yellow-300");
+            winBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+          }
+          if (winPileBtn) {
+            winPileBtn.classList.remove("bg-yellow-300", "bg-sky-300");
+            winPileBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+          }
+          setObjectCompareButtonsEnabled(false);
+
+          const correctSideZh = correctSide === "left" ? "左邊" : "右邊";
+          const correctSideEn = correctSide === "left" ? "LEFT" : "RIGHT";
+          const resBanner = document.getElementById("compare-result-banner");
+          if (resBanner) {
+            resBanner.className =
+              "rounded-2xl p-3.5 border-3 border-slate-900 bg-amber-200 text-slate-950 text-center font-black text-lg sm:text-xl animate-pop-in";
+            resBanner.textContent = t(
+              `💡 愛心用完啦！左邊有 ${compareState.leftVal} 個，右邊有 ${compareState.rightVal} 個，正確答案係「${correctSideZh}」，請按「🎲 換一題」繼續！`,
+              `💡 Out of hearts! Left has ${compareState.leftVal} and right has ${compareState.rightVal}. Correct answer is ${correctSideEn}. Tap 'New Question' to continue!`
+            );
+          }
+
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！左邊有 ${compareState.leftVal} 個，右邊有 ${compareState.rightVal} 個，所以應該揀${correctSideZh}，請按「換一題」繼續練習啦！`,
+            `No more hearts left, that's okay! Let's look at the correct answer: left has ${compareState.leftVal} and right has ${compareState.rightVal}, so the answer is ${correctSideEn}. Tap New Question to continue!`
+          );
+        }
+      }
+    }
+
+    function moveCompareItemToTenFrame(side, el) {
+      if (el.dataset.moved === "true") return;
+      el.dataset.moved = "true";
+
+      const slotIdx = side === "left" ? compareState.leftInGrid++ : compareState.rightInGrid++;
+      const cell = document.getElementById(`cmp-${side}-cell-${slotIdx}`);
+      if (cell) {
+        el.classList.remove("w-14", "h-14");
+        el.classList.add("w-full", "h-full", "bg-emerald-200", "animate-pop-in");
+        cell.appendChild(el);
+      }
+      voiceEngine.playChime(1.0 + slotIdx * 0.03);
+
+      if (
+        compareState.leftInGrid === compareState.leftVal &&
+        compareState.rightInGrid === compareState.rightVal
+      ) {
+        const leftPile = document.getElementById("cmp-left-pile");
+        const rightPile = document.getElementById("cmp-right-pile");
+        if (leftPile) {
+          leftPile.innerHTML = `
+            <button id="btn-cmp-pile-left" onclick="submitObjectCompare('left')" class="btn-tactile w-full h-full min-h-[130px] rounded-2xl bg-yellow-300 hover:bg-yellow-200 flex items-center justify-center animate-pop-in">
+              <span class="text-5xl sm:text-7xl font-black text-slate-950 tracking-widest">${t("左邊", "LEFT")}</span>
+            </button>
+          `;
+        }
+        if (rightPile) {
+          rightPile.innerHTML = `
+            <button id="btn-cmp-pile-right" onclick="submitObjectCompare('right')" class="btn-tactile w-full h-full min-h-[130px] rounded-2xl bg-sky-300 hover:bg-sky-200 flex items-center justify-center animate-pop-in">
+              <span class="text-5xl sm:text-7xl font-black text-slate-950 tracking-widest">${t("右邊", "RIGHT")}</span>
+            </button>
+          `;
+        }
+
+        setObjectCompareButtonsEnabled(true);
+        voiceEngine.speak(
+          "全部排入十格陣啦！睇下兩邊嘅格子，撳上面嘅「左邊」或者「右邊」重新揀一次！",
+          "All placed in the Ten-Frames! Tap LEFT or RIGHT above to choose again!"
+        );
+      }
+    }
+
+    function submitNumberCompare(side) {
+      if (heartsState.compare.revealed) return;
+      const isLeftCorrect =
+        compareState.goal === "more"
+          ? compareState.leftVal > compareState.rightVal
+          : compareState.leftVal < compareState.rightVal;
+      const isRightCorrect = !isLeftCorrect;
+      const correct = (side === "left" && isLeftCorrect) || (side === "right" && isRightCorrect);
+      const correctSide = isLeftCorrect ? "left" : "right";
+      const correctNumVal = isLeftCorrect ? compareState.leftVal : compareState.rightVal;
+
+      if (correct) {
+        const winBtn = document.getElementById(`btn-cmp-num-${correctSide}`);
+        if (winBtn) {
+          winBtn.classList.remove("bg-yellow-100", "bg-sky-100");
+          winBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700");
+        }
+        voiceEngine.playSuccess();
+        launchConfetti();
+        voiceEngine.speak(
+          `答啱啦！${compareState.leftVal} 同 ${compareState.rightVal} 比較，你揀得完全正確！`,
+          `Correct! Comparing ${compareState.leftVal} and ${compareState.rightVal}, you got it right!`
+        );
+      } else {
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("compare");
+        voiceEngine.playGentleWarn();
+
+        if (!depleted) {
+          const numScaffold = document.getElementById("compare-numorder-scaffold");
+
+          if (!compareState.scaffoldActive) {
+            // Stage 1 (First wrong attempt): Expand stacked Ten-Frames scaffolding, do NOT reveal answer
+            compareState.scaffoldActive = true;
+            compareState.numTopInGrid = 0;
+            compareState.numBottomInGrid = 0;
+            setNumberCompareButtonsEnabled(false);
+
+            if (numScaffold) numScaffold.classList.remove("hidden");
+
+            updateCompareNumScaffoldLanguage();
+            setupCompareNumberTenFramesScaffold();
+
+            voiceEngine.speak(
+              `唔緊要，仲有 ${hearts} 顆愛心！我哋用十格陣幫手比一比。請根據數字 ${compareState.leftVal} 同 ${compareState.rightVal}，分別拖動對應數量嘅商品放入上下兩個十格陣！`,
+              `That's okay, ${hearts} heart${hearts > 1 ? "s" : ""} left! Let's use Ten-Frames to compare: drag ${compareState.leftVal} items into the top Ten-Frame and ${compareState.rightVal} items into the bottom Ten-Frame!`
+            );
+          } else {
+            // Stage 2 (Subsequent wrong attempt after Ten-Frames are filled): Keep all items in Ten-Frames intact!
+            setNumberCompareButtonsEnabled(true);
+            if (numScaffold) {
+              numScaffold.classList.remove("hidden", "animate-gentle-shake");
+              void numScaffold.offsetWidth;
+              numScaffold.classList.add("animate-gentle-shake");
+            }
+            const goalHintZh = compareState.goal === "more" ? "比較大" : "比較小";
+            const goalHintEn = compareState.goal === "more" ? "BIGGER" : "SMALLER";
+            voiceEngine.speak(
+              `仲差少少喔，仲有 ${hearts} 顆愛心！睇住下面上下兩個十格陣入面排好嘅商品，題目係問邊個數字${goalHintZh}，再細心比一比撳上面嘅數字卡啦！`,
+              `Not quite, ${hearts} heart${hearts > 1 ? "s" : ""} left! Look at the items already lined up in the top and bottom Ten-Frames below—find which number is ${goalHintEn} and tap it above!`
+            );
+          }
+        } else {
+          // Stage 3 (0 hearts left): Highlight winning side and reveal correct answer
+          const winBtn = document.getElementById(`btn-cmp-obj-${correctSide}`);
+          if (winBtn) {
+            winBtn.classList.remove("bg-yellow-300");
+            winBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+          }
+          setObjectCompareButtonsEnabled(false);
+
+          const correctSideZh = correctSide === "left" ? "左邊" : "右邊";
+          const correctSideEn = correctSide === "left" ? "LEFT" : "RIGHT";
+          const resBanner = document.getElementById("compare-result-banner");
+          if (resBanner) {
+            resBanner.className =
+              "rounded-2xl p-3.5 border-3 border-slate-900 bg-amber-200 text-slate-950 text-center font-black text-lg sm:text-xl animate-pop-in";
+            resBanner.textContent = t(
+              `💡 愛心用完啦！左邊有 ${compareState.leftVal} 個，右邊有 ${compareState.rightVal} 個，正確答案係「${correctSideZh}」，請按「🎲 換一題」繼續！`,
+              `💡 Out of hearts! Left has ${compareState.leftVal} and right has ${compareState.rightVal}. Correct answer is ${correctSideEn}. Tap 'New Question' to continue!`
+            );
+          }
+
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！左邊有 ${compareState.leftVal} 個，右邊有 ${compareState.rightVal} 個，所以應該揀${correctSideZh}，請按「換一題」繼續練習啦！`,
+            `No more hearts left, that's okay! Let's look at the correct answer: left has ${compareState.leftVal} and right has ${compareState.rightVal}, so the answer is ${correctSideEn}. Tap New Question to continue!`
+          );
+        }
+      }
+    }
+
+    function moveCompareItemToTenFrame(side, el) {
+      if (el.dataset.moved === "true") return;
+      el.dataset.moved = "true";
+
+      const slotIdx = side === "left" ? compareState.leftInGrid++ : compareState.rightInGrid++;
+      const cell = document.getElementById(`cmp-${side}-cell-${slotIdx}`);
+      if (cell) {
+        el.classList.remove("w-14", "h-14");
+        el.classList.add("w-full", "h-full", "bg-emerald-200", "animate-pop-in");
+        cell.appendChild(el);
+      }
+      voiceEngine.playChime(1.0 + slotIdx * 0.03);
+
+      if (
+        compareState.leftInGrid === compareState.leftVal &&
+        compareState.rightInGrid === compareState.rightVal
+      ) {
+        const leftPile = document.getElementById("cmp-left-pile");
+        const rightPile = document.getElementById("cmp-right-pile");
+        if (leftPile) {
+          leftPile.innerHTML = `
+            <button onclick="submitObjectCompare('left')" class="btn-tactile w-full h-full min-h-[130px] rounded-2xl bg-yellow-300 hover:bg-yellow-200 flex items-center justify-center animate-pop-in">
+              <span class="text-5xl sm:text-7xl font-black text-slate-950 tracking-widest">${t("左邊", "LEFT")}</span>
+            </button>
+          `;
+        }
+        if (rightPile) {
+          rightPile.innerHTML = `
+            <button onclick="submitObjectCompare('right')" class="btn-tactile w-full h-full min-h-[130px] rounded-2xl bg-sky-300 hover:bg-sky-200 flex items-center justify-center animate-pop-in">
+              <span class="text-5xl sm:text-7xl font-black text-slate-950 tracking-widest">${t("右邊", "RIGHT")}</span>
+            </button>
+          `;
+        }
+
+        setObjectCompareButtonsEnabled(true);
+        voiceEngine.speak(
+          "全部排入十格陣啦！睇下兩邊嘅格子，撳上面嘅「左邊」或者「右邊」重新揀一次！",
+          "All placed in the Ten-Frames! Tap LEFT or RIGHT above to choose again!"
+        );
+      }
+    }
+
+    function submitNumberCompare(side) {
+      if (heartsState.compare.revealed) return;
+      const isLeftCorrect =
+        compareState.goal === "more"
+          ? compareState.leftVal > compareState.rightVal
+          : compareState.leftVal < compareState.rightVal;
+      const isRightCorrect = !isLeftCorrect;
+      const correct = (side === "left" && isLeftCorrect) || (side === "right" && isRightCorrect);
+      const correctSide = isLeftCorrect ? "left" : "right";
+      const correctNumVal = isLeftCorrect ? compareState.leftVal : compareState.rightVal;
+
+      if (correct) {
+        const winBtn = document.getElementById(`btn-cmp-num-${correctSide}`);
+        if (winBtn) {
+          winBtn.classList.remove("bg-yellow-100", "bg-sky-100");
+          winBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700");
+        }
+        voiceEngine.playSuccess();
+        launchConfetti();
+        voiceEngine.speak(
+          `答啱啦！${compareState.leftVal} 同 ${compareState.rightVal} 比較，你揀得完全正確！`,
+          `Correct! Comparing ${compareState.leftVal} and ${compareState.rightVal}, you got it right!`
+        );
+      } else {
+        processState.selfCorrectionCount++;
+        const { hearts, depleted } = deductHeart("compare");
+        voiceEngine.playGentleWarn();
+
+        if (!depleted) {
+          // Stage 1 & 2 (2 or 1 heart left): Expand stacked Ten-Frames scaffolding, do NOT reveal answer
+          compareState.scaffoldActive = true;
+          compareState.numTopInGrid = 0;
+          compareState.numBottomInGrid = 0;
+          setNumberCompareButtonsEnabled(false);
+
+          const numScaffold = document.getElementById("compare-numorder-scaffold");
+          if (numScaffold) numScaffold.classList.remove("hidden");
+
+          updateCompareNumScaffoldLanguage();
+          setupCompareNumberTenFramesScaffold();
+
+          voiceEngine.speak(
+            `唔緊要，仲有 ${hearts} 顆愛心！我哋用十格陣幫手比一比。請根據數字 ${compareState.leftVal} 同 ${compareState.rightVal}，分別拖動對應數量嘅商品放入上下兩個十格陣！`,
+            `That's okay, ${hearts} heart${hearts > 1 ? "s" : ""} left! Let's use Ten-Frames to compare: drag ${compareState.leftVal} items into the top Ten-Frame and ${compareState.rightVal} items into the bottom Ten-Frame!`
+          );
+        } else {
+          // Stage 3 (0 hearts left): Highlight winning number card and reveal answer
+          const winBtn = document.getElementById(`btn-cmp-num-${correctSide}`);
+          if (winBtn) {
+            winBtn.classList.remove("bg-yellow-100", "bg-sky-100");
+            winBtn.classList.add("bg-emerald-300", "ring-4", "ring-emerald-700", "animate-pop-in");
+          }
+          setNumberCompareButtonsEnabled(false);
+
+          const resBanner = document.getElementById("compare-result-banner");
+          if (resBanner) {
+            resBanner.className =
+              "rounded-2xl p-3.5 border-3 border-slate-900 bg-amber-200 text-slate-950 text-center font-black text-lg sm:text-xl animate-pop-in";
+            resBanner.textContent = t(
+              `💡 愛心用完啦！${compareState.leftVal} 同 ${compareState.rightVal} 比較，正確答案係「${correctNumVal}」，請按「🎲 換一題」繼續！`,
+              `💡 Out of hearts! Comparing ${compareState.leftVal} and ${compareState.rightVal}, the correct answer is ${correctNumVal}. Tap 'New Question' to continue!`
+            );
+          }
+
+          voiceEngine.speak(
+            `愛心用完啦，唔緊要，我哋一齊睇下正確答案！${compareState.leftVal} 同 ${compareState.rightVal} 比較，正確答案係 ${correctNumVal}，請按「換一題」繼續練習啦！`,
+            `No more hearts left, that's okay! Let's look at the correct answer: comparing ${compareState.leftVal} and ${compareState.rightVal}, the answer is ${correctNumVal}. Tap New Question to continue!`
+          );
+        }
+      }
+    }
+
+    function setupCompareNumberTenFramesScaffold() {
+      const topGrid = document.getElementById("cmp-num-top-tenframe");
+      const bottomGrid = document.getElementById("cmp-num-bottom-tenframe");
+      const pool = document.getElementById("cmp-num-items-pool");
+      if (!topGrid || !bottomGrid || !pool) return;
+
+      topGrid.innerHTML = "";
+      bottomGrid.innerHTML = "";
+      pool.innerHTML = "";
+
+      for (let c = 0; c < 10; c++) {
+        topGrid.appendChild(createNumberedTenFrameCell(`cmp-num-top-cell-${c}`, c + 1, "amber"));
+        bottomGrid.appendChild(createNumberedTenFrameCell(`cmp-num-bottom-cell-${c}`, c + 1, "sky"));
+      }
+
+      const totalItems = compareState.leftVal + compareState.rightVal;
+      for (let i = 0; i < totalItems; i++) {
+        const itemEl = document.createElement("div");
+        itemEl.dataset.placed = "false";
+        itemEl.className =
+          "draggable-item w-14 h-14 rounded-2xl bg-yellow-100 border-3 border-slate-900 flex items-center justify-center text-3xl shadow hover:bg-yellow-200";
+        itemEl.textContent = compareState.product.icon;
+
+        makeElementDraggable(itemEl, {
+          enableTrail: true,
+          onTap: () => {
+            voiceEngine.speak(
+              "請按住商品，拖入上面或者下面嘅十格陣！",
+              "Hold and drag the item into the top or bottom Ten-Frame!"
+            );
+          },
+          onDrop: (_, x, y) => {
+            if (itemEl.dataset.placed === "true") return;
+            const topCardRect = document.getElementById("cmp-num-top-tf-card").getBoundingClientRect();
+            const bottomCardRect = document.getElementById("cmp-num-bottom-tf-card").getBoundingClientRect();
+
+            if (isPointInsideRect(x, y, topCardRect, 18)) {
+              placeItemIntoCompareNumberTenFrame("top", itemEl);
+            } else if (isPointInsideRect(x, y, bottomCardRect, 18)) {
+              placeItemIntoCompareNumberTenFrame("bottom", itemEl);
+            }
+          }
+        });
+
+        pool.appendChild(itemEl);
+      }
+    }
+
+    function placeItemIntoCompareNumberTenFrame(which, itemEl) {
+      if (itemEl.dataset.placed === "true") return;
+
+      if (which === "top") {
+        if (compareState.numTopInGrid >= compareState.leftVal) {
+          voiceEngine.playGentleWarn();
+          const topCard = document.getElementById("cmp-num-top-tf-card");
+          if (topCard) {
+            topCard.classList.remove("animate-gentle-shake");
+            void topCard.offsetWidth;
+            topCard.classList.add("animate-gentle-shake");
+          }
+          voiceEngine.speak(
+            `上面嘅十格陣已經放滿 ${compareState.leftVal} 個啦，唔可以再放喔！請放到下面嘅十格陣！`,
+            `The top Ten-Frame already has ${compareState.leftVal} items! Put the rest in the bottom Ten-Frame!`
+          );
+          return;
+        }
+
+        const slotIdx = compareState.numTopInGrid++;
+        itemEl.dataset.placed = "true";
+        itemEl.dataset.locked = "true";
+        const cell = document.getElementById(`cmp-num-top-cell-${slotIdx}`);
+        if (cell) {
+          itemEl.classList.remove("w-14", "h-14", "draggable-item");
+          itemEl.classList.add("w-full", "h-full", "bg-amber-200", "animate-pop-in", "cursor-default");
+          cell.appendChild(itemEl);
+        }
+        voiceEngine.playChime(0.95 + compareState.numTopInGrid * 0.035);
+
+        if (!checkBothCompareNumberTenFramesDone()) {
+          if (compareState.numTopInGrid === compareState.leftVal) {
+            voiceEngine.speak(
+              `${CANTONESE_NUMS[compareState.numTopInGrid]}！上面十格陣放好 ${compareState.leftVal} 個啦！`,
+              `${ENGLISH_NUMS[compareState.numTopInGrid]}! Top Ten-Frame has ${compareState.leftVal}!`
+            );
+          } else {
+            voiceEngine.speak(
+              `${CANTONESE_NUMS[compareState.numTopInGrid]}`,
+              `${ENGLISH_NUMS[compareState.numTopInGrid]}`,
+              1.0
+            );
+          }
+        }
+      } else {
+        if (compareState.numBottomInGrid >= compareState.rightVal) {
+          voiceEngine.playGentleWarn();
+          const bottomCard = document.getElementById("cmp-num-bottom-tf-card");
+          if (bottomCard) {
+            bottomCard.classList.remove("animate-gentle-shake");
+            void bottomCard.offsetWidth;
+            bottomCard.classList.add("animate-gentle-shake");
+          }
+          voiceEngine.speak(
+            `下面嘅十格陣已經放滿 ${compareState.rightVal} 個啦，唔可以再放喔！請放到上面嘅十格陣！`,
+            `The bottom Ten-Frame already has ${compareState.rightVal} items! Put the rest in the top Ten-Frame!`
+          );
+          return;
+        }
+
+        const slotIdx = compareState.numBottomInGrid++;
+        itemEl.dataset.placed = "true";
+        itemEl.dataset.locked = "true";
+        const cell = document.getElementById(`cmp-num-bottom-cell-${slotIdx}`);
+        if (cell) {
+          itemEl.classList.remove("w-14", "h-14", "draggable-item");
+          itemEl.classList.add("w-full", "h-full", "bg-sky-200", "animate-pop-in", "cursor-default");
+          cell.appendChild(itemEl);
+        }
+        voiceEngine.playChime(0.95 + compareState.numBottomInGrid * 0.035);
+
+        if (!checkBothCompareNumberTenFramesDone()) {
+          if (compareState.numBottomInGrid === compareState.rightVal) {
+            voiceEngine.speak(
+              `${CANTONESE_NUMS[compareState.numBottomInGrid]}！下面十格陣放好 ${compareState.rightVal} 個啦！`,
+              `${ENGLISH_NUMS[compareState.numBottomInGrid]}! Bottom Ten-Frame has ${compareState.rightVal}!`
+            );
+          } else {
+            voiceEngine.speak(
+              `${CANTONESE_NUMS[compareState.numBottomInGrid]}`,
+              `${ENGLISH_NUMS[compareState.numBottomInGrid]}`,
+              1.0
+            );
+          }
+        }
+      }
+    }
+
+    function checkBothCompareNumberTenFramesDone() {
+      if (
+        compareState.numTopInGrid === compareState.leftVal &&
+        compareState.numBottomInGrid === compareState.rightVal
+      ) {
+        setNumberCompareButtonsEnabled(true);
+        updateCompareNumScaffoldLanguage();
+        voiceEngine.playSuccess();
+        voiceEngine.speak(
+          "兩個十格陣都排好啦！睇下邊行多啲、邊行少啲，再重新撳上面嘅數字揀出答案！",
+          "Both Ten-Frames are filled! Look at which row has more or fewer, then tap the right number above!"
+        );
+        return true;
+      }
+      return false;
+    }
+
+    /**
+     * 12. INITIALIZE ON WINDOW LOAD
+     */
+    window.addEventListener("load", () => {
+      initGestureGrid();
+      updateUnifiedVoiceButtonUI();
+      renderProcessLogUI();
+
+      // Unlock AudioContext on first user interaction to satisfy browser autoplay rules
+      const unlockAudio = () => {
+        voiceEngine.ensureAudioContext();
+        document.removeEventListener("pointerdown", unlockAudio);
+      };
+      document.addEventListener("pointerdown", unlockAudio);
+
+      setTimeout(() => {
+        voiceEngine.speak(
+          "歡迎回來，店長！請從熱身區開始挑戰吧！",
+          "Welcome back, Store Manager! Start your challenge from the Warm-up Zone!"
+        );
+      }, 400);
+    });
+  </script>
+</body>
+</html>
